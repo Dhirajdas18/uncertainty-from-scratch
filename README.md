@@ -174,7 +174,7 @@ the same. $T$ is fitted on the 5,000 held-back seen pictures by minimising log l
 $1/T$, where log loss is convex; equal to PyTorch's LBFGS fit in the tests). For an ensemble the
 scores are $\log \bar p$.
 
-<a href="docs/img/t5_reliability.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t5_reliability.png"><img src="docs/img/t5_reliability.gif" alt="Reliability diagram: one network's accuracy sits below its confidence in most bins (ECE 2.7%); after temperature it follows the diagonal (ECE 1.1%). The 5-network ensemble is already on the diagonal (ECE 1.0%) and barely changes (0.9%)"></picture></a>
+<a href="docs/img/t5_reliability.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t5_reliability.png"><img src="docs/img/t5_reliability.gif" alt="Reliability diagram: one network (seed 0): its accuracy sits below its confidence in most bins (ECE 2.7%); after temperature it follows the diagonal (ECE 1.1%). The 5-network ensemble (seeds 0–4) is already on the diagonal (ECE 1.0%) and barely changes (0.9%)"></picture></a>
 
 <a href="docs/img/t5_effect.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t5_effect.png"><img src="docs/img/t5_effect.gif" alt="Four methods, mean and range: seen calibration error 3.2%, 1.2%, 1.0%, 0.9%; never-seen at least 90% sure 35.3%, 25.4%, 22.1%, 21.7%; AUROC 0.761, 0.773, 0.806, 0.806 for 1 network, 1 network + T, 5 networks, 5 networks + T"></picture></a>
 
@@ -184,6 +184,7 @@ scores are $\log \bar p$.
 | seen calibration error (ECE) | 3.2% | **1.2%** | 1.0% | 0.9% |
 | seen log loss | 0.385 | **0.369** | 0.337 | 0.336 |
 | seen accuracy | 86.5% | 86.5% | 87.8% | 87.8% |
+| seen ≥ 90% sure | 69.1% | **62.5%** | 65.0% | 64.6% |
 | never-seen ≥ 90% sure | 35.3% | **25.4%** (12.3–42.7) | 22.1% | 21.7% |
 | AUROC, entropy | 0.761 | **0.773** (0.691–0.836) | 0.806 | 0.806 |
 
@@ -193,9 +194,10 @@ topics 1–4.
 - **One network is a little overconfident on seen pictures** (T = 1.24 > 1). Temperature cuts its
   calibration error from 3.2% to 1.2%, about the ensemble's level, and accuracy does not move.
 - **The ensemble needs no temperature** (T = 1.01): averaging 5 networks already calibrated it.
-- **Fewer never-seen items look ≥ 90% sure (35.3% → 25.4%), but only because every answer got softer**,
-  seen ones too. How well the network *ranks* never-seen items as less sure barely changes (AUROC
-  0.761 → 0.773, still below the ensemble's 0.806). Temperature fixes how sure the network says it
+- **Fewer never-seen items look ≥ 90% sure (35.3% → 25.4%), mostly because every answer got
+  softer:** seen items ≥ 90% sure fall too (69.1% → 62.5%), though by less. How well the network
+  *ranks* never-seen items as less sure improves only a little (AUROC 0.761 → 0.773, still below
+  the ensemble's 0.806). Temperature fixes how sure the network says it
   is about what it knows; it does not teach it to recognise what it has never seen.
 
 ### The NumPy network and PyTorch agree

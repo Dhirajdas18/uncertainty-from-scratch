@@ -407,6 +407,7 @@ def topic5(out: Path = Path("docs"), seeds=range(25), ens_size: int = 5,
     def score(zv, zs, zu, T):
         Ps, Pu = temperature.scale(zs, T), temperature.scale(zu, T)
         return {**_scores(Ps[None], Pu[None], ys), "seen_ece": metrics.ece(Ps, ys),
+                "share_sure_seen": metrics.share_sure(Ps),
                 "val_logloss": metrics.log_loss(temperature.scale(zv, T), yv), "T": T}
 
     rows = {k: [] for k in T_LABELS}

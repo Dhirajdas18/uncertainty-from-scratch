@@ -78,6 +78,7 @@ def test_topic5_writes_outputs(tmp_path, monkeypatch):
     assert m["ensemble"]["seen_acc"] == m["ensemble_T"]["seen_acc"]
     assert len(r["T"]["plain"]["per_seed"]) == 4 and len(r["T"]["ensemble"]["per_seed"]) == 2
     assert m["plain_T"]["val_logloss"]["mean"] <= m["plain"]["val_logloss"]["mean"]  # fit's goal
+    assert 0 <= m["plain"]["share_sure_seen"]["mean"] <= 1  # T softens seen answers too: show it
     ys = data.splits()["test_seen"][1]
     for j, g in enumerate(ensemble.groups(4, 2)):  # untempered ensemble = topic 3's average
         P = ensemble.average(ensemble.probs(g, data.splits()["test_seen"][0]))
