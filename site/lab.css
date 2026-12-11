@@ -108,9 +108,13 @@ button:disabled { opacity: 0.45; cursor: default; }
 .top li { display: grid; grid-template-columns: 6.5rem 1fr 3.2rem; align-items: center; gap: 0.6rem; }
 .top .bar { height: 0.7rem; background: var(--grid); }
 .top .bar span { display: block; height: 100%; background: var(--c0); transform-origin: left; transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+.unsure { display: grid; grid-template-columns: 6.5rem 1fr 7.5rem; align-items: center; gap: 0.6rem; max-width: 26rem; color: var(--muted); font-size: 0.875rem; }
+.unsure .bar { height: 0.7rem; background: var(--grid); }
+.unsure .bar span { display: block; height: 100%; background: var(--never); transform: scaleX(0); transform-origin: left; transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+.unsure .p { color: var(--ink); text-align: right; }
 .top li:first-child { font-weight: 600; }
 .top .p { text-align: right; }
-@media (prefers-reduced-motion: reduce) { .top .bar span { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .top .bar span, .unsure .bar span { transition: none; } }
 
 @media (max-width: 760px) {
   body { padding-top: 1.5rem; }
@@ -125,4 +129,7 @@ button:disabled { opacity: 0.45; cursor: default; }
   .facts, .top-title { display: none; }
   .readout { font-size: 0.95rem; min-height: 0; }
   .top li { grid-template-columns: 5.5rem 1fr 3rem; font-size: 0.9rem; }
+  .unsure { grid-template-columns: 5.5rem 1fr 7rem; font-size: 0.85rem; }
 }
+
+[hidden] { display: none !important; } /* .tag sets display, which would beat the hidden attribute */

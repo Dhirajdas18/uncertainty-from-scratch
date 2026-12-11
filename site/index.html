@@ -17,7 +17,8 @@
     <p>A small network learned 8 kinds of clothing from Fashion-MNIST. It never saw a trouser or a
       bag. Below are 100 test pictures, 10 of each of the 10 kinds; the never-seen ones carry an orange dot.
       Pick one: the network, running here in your browser, must name one of its 8 classes and say
-      how sure it is.</p>
+      how sure it is. Entropy measures how spread out its answer is: 0 when it puts everything
+      on one class, 2.08 when it spreads evenly over all 8.</p>
     <p class="source"><a href="https://github.com/Dhirajdas18/uncertainty-from-scratch">Code and findings on GitHub</a></p>
   </header>
 
@@ -33,6 +34,7 @@
         </dl>
         <p class="top-title"><span id="top-title">The network’s top three</span> <span class="tag sure" id="sure" hidden>≥ 90% sure</span></p>
         <ol class="top" id="top" aria-labelledby="top-title"></ol>
+        <div class="unsure"><span id="h-label">Entropy</span><span class="bar" aria-hidden="true"><span id="h-bar"></span></span><span class="p" id="h-val" aria-labelledby="h-label">–</span></div>
         <p class="readout" id="readout" aria-live="polite">Loading the network…</p>
       </aside>
     </div>

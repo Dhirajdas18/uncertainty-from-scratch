@@ -1,8 +1,9 @@
-import { decodeWeights, forward, softmax } from "./mlp.js";
+import { decodeWeights, entropy, forward, softmax } from "./mlp.js";
 
 const CLASSES = ["T-shirt", "Trouser", "Pullover", "Dress", "Coat", "Sandal", "Shirt", "Sneaker", "Bag", "Ankle boot"];
 const SEEN_NAMES = ["T-shirt", "Pullover", "Dress", "Coat", "Sandal", "Shirt", "Sneaker", "Ankle boot"];
 const SURE = 0.9;
+const MAX_H = Math.log(8);
 const $ = (id) => document.getElementById(id);
 
 function toPixels(b64) {
@@ -74,6 +75,9 @@ async function main() {
     $("f-seen").innerHTML = items.seen[i] ? "yes" : '<span class="tag never">never seen</span>';
     const probs = softmax(forward(params, pics[i]));
     $("sure").hidden = Math.max(...probs) < SURE;
+    const h = entropy(probs);
+    $("h-bar").style.transform = `scaleX(${h / MAX_H})`;
+    $("h-val").textContent = `${h.toFixed(2)} of max ${MAX_H.toFixed(2)}`;
     $("readout").textContent = message(probs, showTop(probs), items.label[i], items.seen[i]);
   }
   pick(items.seen.indexOf(false)); // open on a never-seen item: the point of the page

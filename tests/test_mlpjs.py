@@ -57,3 +57,24 @@ def test_float16_same_top_class():
     x = data.normalise(X[d["index"]])
     p = train.get(0)  # the shipped network
     assert np.array_equal(mlp.forward(p, x).argmax(1), mlp.forward(as_float16(p), x).argmax(1))
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_entropyjs_matches_numpy(tmp_path):
+    from unc import metrics
+    p = mlp.init(4)
+    raw = np.random.default_rng(5).integers(0, 256, (5, 784)).astype(np.uint8)
+    path = tmp_path / "case.json"
+    path.write_text(json.dumps({"w": site_data.weights_json(p), "X": raw.tolist()}))
+    script = f"""
+import {{ readFileSync }} from "node:fs";
+import {{ decodeWeights, entropy, forward, softmax }} from {json.dumps(MLP_JS.as_uri())};
+const d = JSON.parse(readFileSync({json.dumps(str(path))}, "utf8"));
+const p = decodeWeights(d.w);
+const run = (x) => entropy(softmax(forward(p, Float32Array.from(x, (v) => v / 255))));
+console.log(JSON.stringify(d.X.map(run)));
+"""
+    res = subprocess.run(["node", "--input-type=module", "-"], input=script,
+                         capture_output=True, text=True, check=True)
+    want = metrics.entropy(mlp.predict_proba(as_float16(p), data.normalise(raw)))
+    assert np.abs(np.array(json.loads(res.stdout)) - want).max() < 1e-4

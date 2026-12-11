@@ -45,3 +45,8 @@ export function softmax(logits) {
   const s = e.reduce((a, b) => a + b, 0);
   return e.map((v) => v / s);
 }
+
+// Entropy in nats: 0 = certain, ln 8 ≈ 2.08 = all 8 classes equally likely.
+export function entropy(probs) {
+  return -probs.reduce((s, p) => (p > 0 ? s + p * Math.log(p) : s), 0);
+}
