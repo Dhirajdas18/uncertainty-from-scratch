@@ -96,7 +96,8 @@ $$H(\bar p) = \underbrace{\frac{1}{5}\sum_{m} H(p_m)}_{\text{each unsure}} + \un
 
 <a href="docs/img/t3_confidence.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t3_confidence.png"><img src="docs/img/t3_confidence.gif" alt="Histogram of top-answer confidence on 2,000 never-seen items: one network (grey bars) piles up near 1.0 with 24.9% at least 90% sure; five networks (orange line) move mass toward 0.5 to 0.75, 17.0% at least 90% sure"></picture></a>
 
-Same 2,000 never-seen items, same test. Five headline ensembles (seeds 0–4, 5–9, …, 20–24)
+The chart compares network 0 with the ensemble of networks 0–4. The table below uses every
+network: same 2,000 never-seen items, same test, five headline ensembles (seeds 0–4, 5–9, …, 20–24)
 against all 25 single networks:
 
 | | 1 network (25) | 5 networks (5 ensembles) |

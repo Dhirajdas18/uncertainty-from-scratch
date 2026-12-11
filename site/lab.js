@@ -92,9 +92,10 @@ async function main() {
     $("e-top").textContent = `${SEEN_NAMES[top]} ${pct(avg[top])}`;
     $("e-h-bar").style.transform = `scaleX(${total / MAX_H})`;
     $("e-h").textContent = `${total.toFixed(2)} of max ${MAX_H.toFixed(2)}`;
-    $("split").textContent = `Of that entropy: ${each.toFixed(2)} because each network is unsure, ${Math.max(0, total - each).toFixed(2)} because they disagree.`;
+    const split = `Of that entropy: ${each.toFixed(2)} because each network is unsure, ${Math.max(0, total - each).toFixed(2)} because they disagree.`;
+    $("split").textContent = split;
     const agree = votes.filter((v) => v === top).length;
-    $("readout").textContent = `${one} Five networks: ${agree} of 5 say ${SEEN_NAMES[top]}; together ${pct(avg[top])} sure, entropy ${total.toFixed(2)}.`;
+    $("readout").textContent = `${one} Five networks: ${agree} of 5 say ${SEEN_NAMES[top]}; together ${pct(avg[top])} sure, entropy ${total.toFixed(2)}. ${split}`;
   }
   pick(items.seen.indexOf(false)); // open on a never-seen item: the point of the page
 }

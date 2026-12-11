@@ -130,7 +130,7 @@ button:disabled { opacity: 0.45; cursor: default; }
     grid-template-columns: 6rem 1fr; gap: 0.3rem 0.8rem; padding: 0.5rem 0; }
   .panel { grid-template-columns: 1fr; max-height: 60vh; max-height: 60dvh; overflow-y: auto; overscroll-behavior: contain; border-bottom: 1px solid var(--grid); }
   .one { max-width: 6rem; }
-  .facts, .top-title:not(#votes-title), .split { display: none; }
+  .facts, .top-title:not(#votes-title) { display: none; }
   .readout { font-size: 0.95rem; min-height: 0; }
   .top li { grid-template-columns: 5.5rem 1fr 3rem; font-size: 0.9rem; }
   .unsure { grid-template-columns: 5.5rem 1fr 7rem; font-size: 0.85rem; }
