@@ -17,6 +17,7 @@ def average(Ps: np.ndarray) -> np.ndarray:
 
 
 def decompose(Ps: np.ndarray) -> dict[str, np.ndarray]:
+    Ps = np.asarray(Ps, dtype=np.float64)  # a float32 mean rounds (e.g. /3): total < expected
     total = metrics.entropy(average(Ps))
     expected = np.mean([metrics.entropy(P) for P in Ps], axis=0)
     dis = total - expected

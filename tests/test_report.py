@@ -34,3 +34,15 @@ def test_topic2_writes_outputs(tmp_path, monkeypatch):
     assert 0 <= r["entropy_better"] <= 2
     for name in ("t2_entropy.png", "t2_roc.png"):
         assert (tmp_path / "img" / name).stat().st_size > 1000
+
+
+def test_topic3_writes_outputs(tmp_path, monkeypatch):
+    monkeypatch.setattr(train, "get", lambda seed: train.train(seed, epochs=1, limit=300)[0])
+    r = report.topic3(out=tmp_path, seeds=range(4), size=2, sizes=(1, 2), animate=False)
+    assert json.loads((tmp_path / "data" / "t3.json").read_text()) == r
+    assert len(r["single"]["auroc_entropy"]["per_seed"]) == 4
+    assert len(r["ensemble"]["auroc_entropy"]["per_seed"]) == 2
+    assert [s["k"] for s in r["size"]] == [1, 2]
+    assert 0 <= r["paired"]["beats_best_member"] <= r["paired"]["beats_member_mean"] + 2
+    for name in ("t3_confidence.png", "t3_size.png", "t3_votes.png"):
+        assert (tmp_path / "img" / name).stat().st_size > 1000

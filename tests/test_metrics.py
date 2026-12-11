@@ -67,3 +67,11 @@ def test_roc_curve_matches_sklearn():
     f, t, _ = roc_curve(np.r_[np.ones(50), np.zeros(80)], np.r_[pos, neg], drop_intermediate=False)
     assert np.allclose(fpr, f) and np.allclose(tpr, t)
     assert np.isclose(np.trapezoid(tpr, fpr), metrics.auroc(pos, neg))
+
+
+def test_log_loss():
+    from sklearn.metrics import log_loss
+    P = np.random.default_rng(4).dirichlet(np.ones(8), 30)
+    y = np.random.default_rng(5).integers(0, 8, 30)
+    assert abs(metrics.log_loss(P, y) - log_loss(y, P, labels=range(8))) < 1e-12
+    assert np.isfinite(metrics.log_loss(np.eye(8)[[1]], np.array([0])))

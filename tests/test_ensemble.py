@@ -59,3 +59,13 @@ def test_size_groups_disjoint():
         assert len(flat) == len(set(flat)) and max(flat) < 25
     assert ensemble.groups(25, 5) == [(0, 1, 2, 3, 4), (5, 6, 7, 8, 9), (10, 11, 12, 13, 14),
                                       (15, 16, 17, 18, 19), (20, 21, 22, 23, 24)]
+
+
+def test_float32_nets_that_agree():
+    # confident float32 nets that agree: averaging in float32 must not make disagreement < 0
+    from unc import data, mlp, train
+    X = data.splits()["test_seen"][0]
+    for g in ensemble.groups(25, 3)[:2]:  # dividing by 3 rounds in float32
+        Ps = np.stack([mlp.predict_proba(train.get(s), X) for s in g])
+        assert Ps.dtype == np.float32
+        assert (ensemble.decompose(Ps)["disagreement"] >= 0).all()

@@ -50,3 +50,8 @@ def roc_curve(score_pos: np.ndarray, score_neg: np.ndarray) -> tuple[np.ndarray,
     tpr = 1 - np.searchsorted(pos, t, side="left") / len(pos)
     fpr = 1 - np.searchsorted(neg, t, side="left") / len(neg)
     return np.r_[0.0, fpr], np.r_[0.0, tpr]
+
+
+def log_loss(P: np.ndarray, y: np.ndarray) -> float:
+    """Mean -ln p(true class); p clipped at 1e-12 so a confident miss costs ~27.6, not infinity."""
+    return float(-np.log(np.clip(P[np.arange(len(y)), y], 1e-12, None)).mean())

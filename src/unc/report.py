@@ -8,7 +8,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from unc import data, metrics, mlp, plots, train
+from unc import data, ensemble, metrics, mlp, plots, train
 
 
 def _summary(values) -> dict:
@@ -139,4 +139,127 @@ def topic2(out: Path = Path("docs"), seeds=range(25), animate: bool = True) -> d
          "seeds": len(a_ent)}
     (out / "data").mkdir(parents=True, exist_ok=True)
     (out / "data" / "t2.json").write_text(json.dumps(r, indent=1) + "\n")
+    return r
+
+
+def _scores(Ps: np.ndarray, Pu: np.ndarray, ys: np.ndarray) -> dict:
+    """Ps, Pu: (M nets, N, 8) on seen and never-seen test items; M = 1 for a single net."""
+    P, Q = ensemble.average(Ps), ensemble.average(Pu)
+    ds, du = ensemble.decompose(Ps), ensemble.decompose(Pu)
+    out = {"seen_acc": metrics.accuracy(P, ys), "seen_logloss": metrics.log_loss(P, ys),
+           "share_sure_unseen": metrics.share_sure(Q),
+           "auroc_entropy": metrics.auroc(du["total"], ds["total"])}
+    if len(Ps) > 1:
+        out["auroc_disagreement"] = metrics.auroc(du["disagreement"], ds["disagreement"])
+        out["auroc_expected"] = metrics.auroc(du["expected"], ds["expected"])
+    return out
+
+
+def _collect(rows: list[dict]) -> dict:
+    return {k: _summary([r[k] for r in rows]) for k in rows[0]}
+
+
+def _t3_confidence(one: np.ndarray, ens: np.ndarray, out: Path, animate: bool) -> None:
+    edges = np.linspace(0.1, 1.0, 19)
+    c1, _ = np.histogram(one, edges)
+    c5, _ = np.histogram(ens, edges)
+    fig, ax = plt.subplots(figsize=(7.2, 4.0))
+    ax.bar(edges[:-1], c1, width=0.05, align="edge", color=plots.MUTED, alpha=0.55,
+           edgecolor=plots.SURFACE, linewidth=0.8,
+           label=f"1 network: {(one >= 0.9).mean():.1%} at least 90% sure")
+    ax.step(edges, np.r_[c5, c5[-1]], where="post", color=plots.SERIES[1], lw=2.2,
+            label=f"5 networks: {(ens >= 0.9).mean():.1%} at least 90% sure")
+    ax.axvline(0.9, color=plots.TEXT_2, lw=0.8, ls=":")
+    ax.set_xlim(0.1, 1.0)
+    ax.set_xlabel("confidence of the top answer")
+    ax.set_ylabel("items")
+    ax.legend(loc="upper left")
+    ax.set_title(f"How sure on {len(one):,} never-seen trousers and bags")
+    plots.save(fig, out, "t3_confidence", animate)
+
+
+def _t3_size(size: list[dict], out: Path, animate: bool) -> None:
+    ks = [s["k"] for s in size]
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.8))
+    for ax, key, title, fmt in (
+            (axes[0], "share_sure_unseen", "Never-seen items ≥ 90% sure (lower is better)",
+             lambda v, _: f"{v:.0%}"),
+            (axes[1], "auroc_entropy", "AUROC spotting never-seen (higher is better)",
+             lambda v, _: f"{v:.2f}")):
+        mean = [s[key]["mean"] for s in size]
+        ax.fill_between(ks, [s[key]["min"] for s in size], [s[key]["max"] for s in size],
+                        color=plots.SERIES[1], alpha=0.15, lw=0)
+        ax.plot(ks, mean, color=plots.SERIES[1], marker="o", ms=4)
+        ax.set_xticks(ks)
+        ax.set_xlabel("networks in the ensemble")
+        ax.yaxis.set_major_formatter(plt.FuncFormatter(fmt))
+        ax.set_title(title, fontsize=11)
+    fig.tight_layout(w_pad=2.5)
+    plots.save(fig, out, "t3_size", animate)
+
+
+def _t3_votes(X: np.ndarray, votes: list[dict], out: Path) -> None:
+    fig, axes = plt.subplots(1, len(votes), figsize=(3.1 * len(votes), 4.4))
+    for ax, v in zip(np.atleast_1d(axes), votes, strict=True):
+        ax.imshow(X[v["index"]].reshape(28, 28), cmap="gray_r")
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.grid(False)
+        ax.set_title(f"really: {v['class']}", fontsize=10, color=plots.TEXT)
+        pc = lambda p: ">99%" if p >= 0.995 else f"{p:.0%}"  # noqa: E731 - never a rounded 100%
+        lines = [f"net {i + 1}: {c} {pc(p)}" for i, (c, p) in enumerate(v["nets"])]
+        lines.append(f"together: {v['top']} {v['top_p']:.0%}")
+        ax.set_xlabel("\n".join(lines), fontsize=8.5, color=plots.TEXT_2, loc="left")
+    low = min(p for v in votes for _, p in v["nets"][:1])
+    fig.suptitle(f"Net 1 is at least {low:.0%} sure; the five together are not", x=0.02, ha="left",
+                 fontsize=12, fontweight="semibold", color=plots.TEXT)
+    fig.tight_layout()
+    plots.save(fig, out, "t3_votes", animate=False)
+
+
+def topic3(out: Path = Path("docs"), seeds=range(25), size: int = 5, sizes=range(1, 11),
+           animate: bool = True) -> dict:
+    plots.style()
+    s = data.splits()
+    (Xs, ys), Xu, yu = s["test_seen"], s["test_unseen"][0], s["test_unseen"][1]
+    seeds = list(seeds)
+    S, U = ensemble.probs(seeds, Xs), ensemble.probs(seeds, Xu)
+    single = [_scores(S[i:i + 1], U[i:i + 1], ys) for i in range(len(seeds))]
+    ens_groups = ensemble.groups(len(seeds), size)
+    ens = [_scores(S[list(g)], U[list(g)], ys) for g in ens_groups]
+    per = []
+    for g, e in zip(ens_groups, ens, strict=True):
+        members = [single[i]["auroc_entropy"] for i in g]
+        per.append({"seeds": [seeds[i] for i in g], "auroc_entropy": e["auroc_entropy"],
+                    "member_mean": float(np.mean(members)), "member_best": max(members),
+                    "share_sure_unseen": e["share_sure_unseen"],
+                    "member_share_mean": float(np.mean([single[i]["share_sure_unseen"]
+                                                        for i in g]))})
+    size_rows = []
+    for k in sizes:
+        rows = [_scores(S[list(g)], U[list(g)], ys) for g in ensemble.groups(len(seeds), k)]
+        size_rows.append({"k": k, **{m: _summary([r[m] for r in rows])
+                                     for m in ("share_sure_unseen", "auroc_entropy", "seen_acc")}})
+    g0 = list(ens_groups[0])
+    one, avg = U[0], ensemble.average(U[g0])
+    # net 1's 100 most confident never-seen items; of those, the 3 the ensemble is least sure about
+    sure = np.argsort(-one.max(1), kind="stable")[:100]
+    pick = sure[np.argsort(avg[sure].max(1), kind="stable")[:3]]
+    votes = [{"index": int(i), "class": data.CLASSES[yu[i]],
+              "nets": [[data.CLASSES_SEEN[U[m, i].argmax()], float(U[m, i].max())] for m in g0],
+              "top": data.CLASSES_SEEN[avg[i].argmax()], "top_p": float(avg[i].max())}
+             for i in pick]
+    Xt, yt = data.load(train=False)
+    _t3_confidence(one.max(1), avg.max(1), out / "img", animate)
+    _t3_size(size_rows, out / "img", animate)
+    _t3_votes(Xt[~np.isin(yt, data.SEEN)], votes, out / "img")
+    r = {"single": _collect(single), "ensemble": _collect(ens),
+         "paired": {"beats_member_mean": sum(p["auroc_entropy"] > p["member_mean"] for p in per),
+                    "beats_best_member": sum(p["auroc_entropy"] > p["member_best"] for p in per),
+                    "fewer_sure_than_member_mean": sum(p["share_sure_unseen"]
+                                                       < p["member_share_mean"] for p in per),
+                    "per_ensemble": per},
+         "size": size_rows, "votes": votes, "ensemble_size": size}
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    (out / "data" / "t3.json").write_text(json.dumps(r, indent=1) + "\n")
     return r
