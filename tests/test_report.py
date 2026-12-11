@@ -46,3 +46,20 @@ def test_topic3_writes_outputs(tmp_path, monkeypatch):
     assert 0 <= r["paired"]["beats_best_member"] <= r["paired"]["beats_member_mean"] + 2
     for name in ("t3_confidence.png", "t3_size.png", "t3_votes.png"):
         assert (tmp_path / "img" / name).stat().st_size > 1000
+
+
+def test_topic4_writes_outputs(tmp_path, monkeypatch):
+    def tiny(seed, dropout=0.0):
+        return train.train(seed, epochs=1, limit=300, dropout=dropout)[0]
+
+    monkeypatch.setattr(train, "get", tiny)
+    r = report.topic4(out=tmp_path, seeds=range(2), plain_seeds=range(4), ens_size=2,
+                      T=2, Ts=(1, 2), animate=False)
+    assert json.loads((tmp_path / "data" / "t4.json").read_text()) == r
+    assert set(r["methods"]) == {"plain", "dropout_off", "mc_dropout", "ensemble"}
+    assert len(r["methods"]["mc_dropout"]["auroc_entropy"]["per_seed"]) == 2
+    assert len(r["methods"]["ensemble"]["auroc_entropy"]["per_seed"]) == 2
+    assert [p["T"] for p in r["passes"]] == [1, 2]
+    assert r["passes"][-1]["auroc_entropy"] == r["methods"]["mc_dropout"]["auroc_entropy"]
+    for name in ("t4_methods.png", "t4_passes.png"):
+        assert (tmp_path / "img" / name).stat().st_size > 1000

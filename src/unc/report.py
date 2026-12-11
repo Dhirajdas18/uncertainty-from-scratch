@@ -8,7 +8,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from unc import data, ensemble, metrics, mlp, plots, train
+from unc import data, ensemble, mcdropout, metrics, mlp, plots, train
 
 
 def _summary(values) -> dict:
@@ -262,4 +262,92 @@ def topic3(out: Path = Path("docs"), seeds=range(25), size: int = 5, sizes=range
          "size": size_rows, "votes": votes, "ensemble_size": size}
     (out / "data").mkdir(parents=True, exist_ok=True)
     (out / "data" / "t3.json").write_text(json.dumps(r, indent=1) + "\n")
+    return r
+
+
+METHOD_LABELS = {"plain": "1 network", "dropout_off": "1 dropout network, dropout off",
+                 "mc_dropout": "1 dropout network, 5 passes", "ensemble": "5 networks"}
+
+
+def _t4_methods(methods: dict, out: Path, animate: bool) -> None:
+    names = list(METHOD_LABELS)
+    fig, axes = plt.subplots(1, 2, figsize=(9.6, 3.4), sharey=True)
+    for ax, key, title, fmt in (
+            (axes[0], "share_sure_unseen", "Never-seen ≥ 90% sure (lower better)",
+             lambda v, _: f"{v:.0%}"),
+            (axes[1], "auroc_entropy", "AUROC, never-seen (higher better)",
+             lambda v, _: f"{v:.2f}")):
+        for i, n in enumerate(names):
+            m = methods[n][key]
+            color = plots.SERIES[1] if n in ("mc_dropout", "ensemble") else plots.MUTED
+            ax.plot([m["min"], m["max"]], [i, i], color=color, lw=2.5, alpha=0.45,
+                    solid_capstyle="round")
+            ax.plot([m["mean"]], [i], "o", color=color, ms=8)
+        ax.xaxis.set_major_locator(plt.MultipleLocator(0.1 if key == "share_sure_unseen" else 0.02))
+        ax.xaxis.set_major_formatter(plt.FuncFormatter(fmt))
+        ax.set_title(title, fontsize=11)
+        ax.grid(axis="y", visible=False)
+    axes[0].set_yticks(range(len(names)), [METHOD_LABELS[n] for n in names])
+    axes[0].invert_yaxis()
+    fig.tight_layout(w_pad=2.5)
+    plots.save(fig, out, "t4_methods", animate)
+
+
+def _t4_passes(passes: list[dict], ens: dict, out: Path, animate: bool) -> None:
+    Ts = [p["T"] for p in passes]
+    fig, axes = plt.subplots(1, 2, figsize=(9, 3.8))
+    for ax, key, title, fmt in (
+            (axes[0], "share_sure_unseen", "Never-seen items ≥ 90% sure", lambda v, _: f"{v:.0%}"),
+            (axes[1], "auroc_entropy", "AUROC spotting never-seen", lambda v, _: f"{v:.2f}")):
+        ax.fill_between(Ts, [p[key]["min"] for p in passes], [p[key]["max"] for p in passes],
+                        color=plots.SERIES[0], alpha=0.15, lw=0)
+        ax.plot(Ts, [p[key]["mean"] for p in passes], color=plots.SERIES[0], marker="o", ms=4,
+                label="1 dropout network, T passes")
+        ax.axhline(ens[key]["mean"], color=plots.SERIES[1], lw=1.5, ls="--",
+                   label="5 networks (mean)")
+        ax.set_xscale("log")
+        ax.set_xticks(Ts, [str(t) for t in Ts])
+        ax.minorticks_off()
+        ax.set_xlabel("dropout passes T")
+        ax.yaxis.set_major_formatter(plt.FuncFormatter(fmt))
+        ax.set_title(title, fontsize=11)
+    axes[1].legend(loc="lower right")
+    fig.tight_layout(w_pad=2.5)
+    plots.save(fig, out, "t4_passes", animate)
+
+
+def topic4(out: Path = Path("docs"), seeds=range(5), plain_seeds=range(25), ens_size: int = 5,
+           T: int = 5, Ts=(1, 2, 3, 5, 10, 20, 50), animate: bool = True) -> dict:
+    plots.style()
+    s = data.splits()
+    (Xs, ys), Xu = s["test_seen"], s["test_unseen"][0]
+    rate = train.DROPOUT["rate"]
+    plain_seeds = list(plain_seeds)
+    S, U = ensemble.probs(plain_seeds, Xs), ensemble.probs(plain_seeds, Xu)
+    plain = [_scores(S[i:i + 1], U[i:i + 1], ys) for i in range(len(plain_seeds))]
+    ens = [_scores(S[list(g)], U[list(g)], ys) for g in ensemble.groups(len(plain_seeds), ens_size)]
+    off, mc, curve = [], [], {t: [] for t in Ts}
+    for seed in seeds:
+        p = train.get(seed, dropout=rate)
+        off.append(_scores(mlp.predict_proba(p, Xs)[None], mlp.predict_proba(p, Xu)[None], ys))
+        n = max(max(Ts), T)
+        Ms = mcdropout.passes(p, Xs, rate, n, seed)  # nested: the first t passes are the same
+        Mu = mcdropout.passes(p, Xu, rate, n, seed + 500)
+        mc.append(_scores(Ms[:T], Mu[:T], ys))
+        for t in Ts:
+            curve[t].append(_scores(Ms[:t], Mu[:t], ys))
+    methods = {"plain": _collect(plain), "dropout_off": _collect(off), "mc_dropout": _collect(mc),
+               "ensemble": _collect(ens)}
+    passes = [{"T": t, **{k: _summary([r[k] for r in curve[t]])
+                          for k in ("share_sure_unseen", "auroc_entropy")}} for t in Ts]
+    _t4_methods(methods, out / "img", animate)
+    _t4_passes(passes, methods["ensemble"], out / "img", animate)
+    e_plain = train.SETTINGS["epochs"]
+    r = {"dropout": dict(train.DROPOUT), "T": T, "methods": methods, "passes": passes,
+         "cost": {"plain": {"train_epochs": e_plain, "test_passes": 1},
+                  "dropout_off": {"train_epochs": train.DROPOUT["epochs"], "test_passes": 1},
+                  "mc_dropout": {"train_epochs": train.DROPOUT["epochs"], "test_passes": T},
+                  "ensemble": {"train_epochs": ens_size * e_plain, "test_passes": ens_size}}}
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    (out / "data" / "t4.json").write_text(json.dumps(r, indent=1) + "\n")
     return r
