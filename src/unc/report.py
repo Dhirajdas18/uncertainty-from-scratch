@@ -77,3 +77,66 @@ def topic1(out: Path = Path("docs"), seeds=range(25), animate: bool = True) -> d
     (out / "data").mkdir(parents=True, exist_ok=True)
     (out / "data" / "t1.json").write_text(json.dumps(r, indent=1) + "\n")
     return r
+
+
+def _entropy_chart(H_seen: np.ndarray, H_unseen: np.ndarray, out: Path, animate: bool) -> None:
+    edges = np.linspace(0, np.log(8), 25)
+    w = edges[1] - edges[0]
+    fig, ax = plt.subplots(figsize=(7.2, 4.0))
+    for H, color, label, shift in ((H_seen, plots.SERIES[0], "seen classes (8,000)", 0.0),
+                                   (H_unseen, plots.SERIES[1], "never seen (2,000)", 0.5)):
+        share, _ = np.histogram(H, edges)
+        ax.bar(edges[:-1] + shift * w, share / len(H), width=w / 2, align="edge", color=color,
+               label=label)
+    ax.set_xlim(0, np.log(8))
+    ax.set_xlabel("entropy of the answer (0 = certain, ln 8 ≈ 2.08 = all 8 classes equal)")
+    ax.set_ylabel("share of items")
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
+    ax.legend(loc="upper right")
+    ax.set_title("One network: never-seen items are more unsure, but overlap a lot")
+    plots.save(fig, out, "t2_entropy", animate)
+
+
+def _roc_chart(curves: dict, out: Path, animate: bool) -> None:
+    fig, ax = plt.subplots(figsize=(5.2, 5.0))
+    ax.plot([0, 1], [0, 1], color=plots.MUTED, lw=1, ls="--")
+    ax.text(0.62, 0.55, "chance (0.5)", fontsize=8.5, color=plots.TEXT_2, rotation=45)
+    for (name, (fpr, tpr, a)), color in zip(curves.items(), (plots.SERIES[1], plots.SERIES[0]),
+                                            strict=True):
+        ax.plot(fpr, tpr, color=color, label=f"{name}: AUROC {a:.3f}")
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.set_xlabel("seen items wrongly flagged")
+    ax.set_ylabel("never-seen items caught")
+    ax.legend(loc="lower right")
+    ax.set_title("Flagging 'unsure' answers, seed 0")
+    plots.save(fig, out, "t2_roc", animate)
+
+
+def topic2(out: Path = Path("docs"), seeds=range(25), animate: bool = True) -> dict:
+    plots.style()
+    s = data.splits()
+    Xs, Xu = s["test_seen"][0], s["test_unseen"][0]
+    a_ent, a_max, h_seen, h_unseen = [], [], [], []
+    for seed in seeds:
+        p = train.get(seed)
+        Ps, Pu = mlp.predict_proba(p, Xs), mlp.predict_proba(p, Xu)
+        Hs, Hu = metrics.entropy(Ps), metrics.entropy(Pu)
+        a_ent.append(metrics.auroc(Hu, Hs))
+        a_max.append(metrics.auroc(-Pu.max(1), -Ps.max(1)))  # lower top probability = more unsure
+        h_seen.append(Hs.mean())
+        h_unseen.append(Hu.mean())
+        if seed == seeds[0]:
+            first = (Ps, Pu, Hs, Hu)
+    Ps, Pu, Hs, Hu = first
+    _entropy_chart(Hs, Hu, out / "img", animate)
+    _roc_chart({"entropy": (*metrics.roc_curve(Hu, Hs), a_ent[0]),
+                "top probability": (*metrics.roc_curve(-Pu.max(1), -Ps.max(1)), a_max[0])},
+               out / "img", animate)
+    r = {"auroc_entropy": _summary(a_ent), "auroc_maxprob": _summary(a_max),
+         "entropy_mean_seen": _summary(h_seen), "entropy_mean_unseen": _summary(h_unseen),
+         "entropy_better": int(sum(e > m for e, m in zip(a_ent, a_max, strict=True))),
+         "seeds": len(a_ent)}
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    (out / "data" / "t2.json").write_text(json.dumps(r, indent=1) + "\n")
+    return r

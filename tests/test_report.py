@@ -23,3 +23,14 @@ def test_topic1_writes_outputs(tmp_path, monkeypatch):
     assert ps == sorted(ps, reverse=True)
     for name in ("t1_confidence.png", "t1_examples.png"):
         assert (tmp_path / "img" / name).stat().st_size > 1000
+
+
+def test_topic2_writes_outputs(tmp_path, monkeypatch):
+    monkeypatch.setattr(train, "get", lambda seed: train.train(seed, epochs=1, limit=300)[0])
+    r = report.topic2(out=tmp_path, seeds=(0, 1), animate=False)
+    assert json.loads((tmp_path / "data" / "t2.json").read_text()) == r
+    for k in ("auroc_entropy", "auroc_maxprob"):
+        assert len(r[k]["per_seed"]) == 2 and 0 <= r[k]["min"] <= r[k]["max"] <= 1
+    assert 0 <= r["entropy_better"] <= 2
+    for name in ("t2_entropy.png", "t2_roc.png"):
+        assert (tmp_path / "img" / name).stat().st_size > 1000

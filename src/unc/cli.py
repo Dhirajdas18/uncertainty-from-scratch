@@ -11,7 +11,7 @@ def main() -> None:
     t.add_argument("--seed", type=int, default=0)
     t.add_argument("--epochs", type=int)
     r = sub.add_parser("report", help="write docs/img and docs/data for a topic")
-    r.add_argument("topic", type=int, choices=[1])
+    r.add_argument("topic", type=int, choices=[1, 2])
     r.add_argument("--no-gif", action="store_true")
     args = ap.parse_args()
     if args.cmd == "report":
