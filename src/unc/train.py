@@ -15,7 +15,7 @@ import numpy as np
 from unc import data, mlp
 
 SETTINGS = {"sizes": mlp.SIZES, "lr": 1e-3, "betas": (0.9, 0.999), "eps": 1e-8, "batch": 128,
-            "epochs": 20, "data": data.COMMIT, "mean": data.MEAN, "std": data.STD}
+            "epochs": 8, "data": data.COMMIT, "mean": data.MEAN, "std": data.STD}
 RUNS = Path("runs")
 
 
