@@ -106,3 +106,36 @@ def test_float32_close():
     b = mlp.forward(mlp.init(0), x.astype(np.float32))
     assert b.dtype == np.float32 and np.allclose(a, b, atol=1e-4, rtol=0)
     assert np.allclose(mlp.predict_proba(mlp.init(0), x.astype(np.float32)).sum(1), 1, atol=1e-5)
+
+
+def test_rate_zero_is_plain():
+    p = mlp.init(0, np.float64)
+    x, y = batch(6)
+    m = mlp.dropout_masks(np.random.default_rng(0), 6, 0.0, np.float64)
+    assert all((mm == 1).all() for mm in m)
+    assert np.array_equal(mlp.forward(p, x, m), mlp.forward(p, x))
+    l1, g1 = mlp.loss_grads(p, x, y, m)
+    l2, g2 = mlp.loss_grads(p, x, y)
+    assert l1 == l2 and all(np.array_equal(g1[k], g2[k]) for k in g1)
+
+
+def test_mask_scale():
+    m1, m2 = mlp.dropout_masks(np.random.default_rng(1), 4000, 0.3)
+    assert set(np.unique(m1)) <= {0.0, np.float32(1 / 0.7)}
+    assert abs(m1.mean() - 1) < 0.01 and abs(m2.mean() - 1) < 0.01
+    assert abs((m1 == 0).mean() - 0.3) < 0.01
+
+
+def test_dropout_grads_match_torch():
+    p = mlp.init(2, np.float64)
+    x, y = batch(5, seed=7)
+    m1, m2 = mlp.dropout_masks(np.random.default_rng(3), 5, 0.4, np.float64)
+    loss, g = mlp.loss_grads(p, x, y, (m1, m2))
+    net = torch_net(p)
+    h = torch.relu(net[0](torch.from_numpy(x))) * torch.from_numpy(m1)
+    h = torch.relu(net[2](h)) * torch.from_numpy(m2)
+    tl = torch.nn.functional.cross_entropy(net[4](h), torch.from_numpy(y))
+    tl.backward()
+    assert abs(loss - tl.item()) < ATOL
+    for k, v in torch_grads(net).items():
+        assert np.allclose(g[k], v, atol=ATOL, rtol=0), k

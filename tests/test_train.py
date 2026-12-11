@@ -33,7 +33,7 @@ def test_get_uses_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(train, "RUNS", tmp_path)
     monkeypatch.setitem(train.SETTINGS, "epochs", 1)
     real = train.train
-    monkeypatch.setattr(train, "train", lambda seed, **kw: real(seed, limit=300))
+    monkeypatch.setattr(train, "train", lambda seed, *a, **kw: real(seed, limit=300))
     first = train.get(7)
     assert len(list(tmp_path.glob("s7-*.npz"))) == 1
 
@@ -49,3 +49,16 @@ def test_cache_key_covers_data_choices():
     assert train.SETTINGS["unseen"] == data.UNSEEN
     assert train.SETTINGS["split"] == {"seed": 0, "val_per_class": 625}
     assert train.SETTINGS["shuffle_offset"] == 1000
+
+
+def test_plain_cache_key_unchanged():
+    assert train.cache_key() == "cc3cea23"  # topic 1-3 nets must stay valid
+    assert train.key_settings(0.0) == train.SETTINGS
+    assert train.key_settings(0.2)["dropout"] == 0.2
+
+
+def test_dropout_training_runs():
+    p, hist = train.train(seed=0, epochs=1, limit=500, dropout=0.3, mc_val=2)
+    assert "val_loss_mc" in hist[0] and np.isfinite(hist[0]["val_loss_mc"])
+    q, _ = train.train(seed=0, epochs=1, limit=500)
+    assert not np.array_equal(p["fc1.W"], q["fc1.W"])

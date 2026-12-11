@@ -20,14 +20,30 @@ def init(seed: int, dtype=np.float32) -> dict:
     return p
 
 
-def _forward(p, x):
-    h1 = np.maximum(x @ p["fc1.W"].T + p["fc1.b"], 0)
-    h2 = np.maximum(h1 @ p["fc2.W"].T + p["fc2.b"], 0)
-    return h2 @ p["fc3.W"].T + p["fc3.b"], (x, h1, h2)
+def dropout_masks(rng: np.random.Generator, n: int, rate: float,
+                  dtype=np.float32) -> tuple[np.ndarray, np.ndarray]:
+    """Inverted dropout for the two hidden layers: each unit kept with chance 1 - rate and then
+    scaled by 1 / (1 - rate), so the expected value of every unit is unchanged."""
+    keep = 1.0 - rate
+    return tuple((rng.random((n, 256)) < keep).astype(dtype) / dtype(keep) for _ in range(2))
 
 
-def forward(p: dict, x: np.ndarray) -> np.ndarray:
-    return _forward(p, x)[0]
+def _forward(p, x, masks=None):
+    def gate(a, m):  # ReLU on and, with dropout, unit kept (and scaled); bool keeps the dtype
+        return a > 0 if m is None else (a > 0) * m
+
+    m1, m2 = masks if masks is not None else (None, None)
+    a1 = x @ p["fc1.W"].T + p["fc1.b"]
+    g1 = gate(a1, m1)
+    h1 = a1 * g1
+    a2 = h1 @ p["fc2.W"].T + p["fc2.b"]
+    g2 = gate(a2, m2)
+    h2 = a2 * g2
+    return h2 @ p["fc3.W"].T + p["fc3.b"], (x, h1, h2, g1, g2)
+
+
+def forward(p: dict, x: np.ndarray, masks=None) -> np.ndarray:
+    return _forward(p, x, masks)[0]
 
 
 def softmax(logits: np.ndarray) -> np.ndarray:
@@ -35,8 +51,8 @@ def softmax(logits: np.ndarray) -> np.ndarray:
     return z / z.sum(1, keepdims=True)
 
 
-def predict_proba(p: dict, x: np.ndarray) -> np.ndarray:
-    return softmax(forward(p, x))
+def predict_proba(p: dict, x: np.ndarray, masks=None) -> np.ndarray:
+    return softmax(forward(p, x, masks))
 
 
 def softmax_xent(logits: np.ndarray, y: np.ndarray) -> tuple[float, np.ndarray]:
@@ -49,11 +65,11 @@ def softmax_xent(logits: np.ndarray, y: np.ndarray) -> tuple[float, np.ndarray]:
     return float(-log_p[np.arange(n), y].mean()), d / n
 
 
-def loss_grads(p: dict, x: np.ndarray, y: np.ndarray) -> tuple[float, dict]:
-    logits, (x, h1, h2) = _forward(p, x)
+def loss_grads(p: dict, x: np.ndarray, y: np.ndarray, masks=None) -> tuple[float, dict]:
+    logits, (x, h1, h2, g1, g2) = _forward(p, x, masks)
     loss, d3 = softmax_xent(logits, y)
-    d2 = (d3 @ p["fc3.W"]) * (h2 > 0)
-    d1 = (d2 @ p["fc2.W"]) * (h1 > 0)
+    d2 = (d3 @ p["fc3.W"]) * g2  # a dropped unit passes no gradient, a kept one is scaled
+    d1 = (d2 @ p["fc2.W"]) * g1
     g = {}
     for name, d, a in (("fc3", d3, h2), ("fc2", d2, h1), ("fc1", d1, x)):
         g[f"{name}.W"] = d.T @ a
