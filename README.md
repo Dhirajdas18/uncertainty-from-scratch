@@ -17,7 +17,7 @@ browser.
 - [x] Five networks vote: a deep ensemble, its entropy split into "each network unsure" and "networks disagree"
 - [x] Monte Carlo dropout: one network, dropout kept on at test time, 5 passes averaged; equal to PyTorch with the same mask
 - [x] Temperature scaling: one number T fitted on seen validation; calibration error and reliability diagrams by hand; fit equal to PyTorch LBFGS
-- [ ] Saying "I don't know"
+- [x] Saying "I don't know": a threshold fixed on seen pictures only; how many seen pictures still get an answer, the mistakes left, and the never-seen ones caught
 
 ## Findings
 
@@ -200,6 +200,50 @@ topics 1–4.
   the ensemble's 0.806). Temperature fixes how sure the network says it
   is about what it knows; it does not teach it to recognise what it has never seen.
 
+### Saying "I don't know"
+
+Each method answers only when its entropy is at or below a threshold; above it, it says "I don't
+know". The rule is fixed in advance on the 5,000 held-back seen pictures alone: the threshold is
+the entropy that 95% of them stay under. Then, on the test pictures: how many seen pictures still
+get an answer, how many of those answers are wrong, and how many trousers and bags get "I don't know".
+
+<a href="docs/img/t6_methods.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t6_methods.png"><img src="docs/img/t6_methods.gif" alt="Five methods at the 95% rule, mean and range: all answer about 94.5% of seen pictures; mistakes among answers 11.1% for 1 network, 11.2% with T, 10.3% for MC dropout, 9.8% for 5 networks with or without T; never-seen caught 23.4%, 26.3%, 29.4%, 30.9% and 31.2%"></picture></a>
+
+| at the 95% rule | 1 network | 1 network + T | 1 dropout network, 5 passes | **5 networks** | 5 networks + T |
+|---|---|---|---|---|---|
+| seen pictures answered | 94.4% | 94.4% | 94.5% | **94.5%** | 94.5% |
+| mistakes among answered | 11.1% | 11.2% | 10.3% | **9.8%** | 9.8% |
+| trousers and bags caught | 23.4% (17.0–31.4) | 26.3% (19.1–35.3) | 29.4% (28.2–32.0) | **30.9%** (29.2–33.1) | 31.2% (29.9–33.0) |
+
+Single networks: 25; MC dropout: 5 dropout networks; ensembles: 5 disjoint groups of 5.
+
+<a href="docs/img/t6_curve.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t6_curve.png"><img src="docs/img/t6_curve.gif" alt="As the share of seen pictures answered falls from 100% to 50%, mistakes among answers fall from about 13% to 1% and never-seen pictures caught rise from 0% to over 85%; 5 networks (orange) make fewer mistakes than 1 network over most of the range and catch the most near the 95% rule (seed 0, dropout net 0, group 0–4)"></picture></a>
+
+- **At the 95% rule, 5 networks make the fewest mistakes and catch the most never-seen pictures**
+  (table); along the curve they stay below 1 network on mistakes. MC dropout is in between; temperature changes little (with T the
+  threshold moves too, so the ranking of pictures, not the scale, decides).
+- **Even the best method still answers about 69% of the trousers and bags at this rule.** They look
+  like confident clothing to networks that never saw them. Answering fewer seen pictures catches
+  more (the right chart), at the cost of saying "I don't know" to ordinary ones.
+- The rule hits 95% on the held-back pictures and 94.4–94.5% on the test pictures.
+
+### All methods side by side
+
+| | 1 network | 1 network + T | 1 dropout network, 5 passes | 5 networks | 5 networks + T |
+|---|---|---|---|---|---|
+| seen accuracy | 86.5% | 86.5% | 87.4% | 87.8% | 87.8% |
+| seen calibration error | 3.2% | 1.2% | – | 1.0% | 0.9% |
+| never-seen ≥ 90% sure | 35.3% | 25.4% | 27.1% | 22.1% | 21.7% |
+| AUROC, entropy | 0.761 | 0.773 | 0.790 | 0.806 | 0.806 |
+| never-seen caught at the 95% rule | 23.4% | 26.3% | 29.4% | 30.9% | 31.2% |
+| training (epochs) / passes per picture | 8 / 1 | 8 / 1 | 28 / 5 | 40 / 5 | 40 / 5 |
+
+From [t3](docs/data/t3.json), [t4](docs/data/t4.json), [t5](docs/data/t5.json) and
+[t6](docs/data/t6.json); "–": not measured. Five networks are the most honest about what they
+have never seen; one dropout network gets part of the way for one training run; temperature makes
+one network's confidence honest on what it knows, not on what it doesn't. The same idea carries
+to other models scored on uncertain data: several models that disagree are a signal to hold back.
+
 ### The NumPy network and PyTorch agree
 
 - The loss, every gradient (also with a dropout mask) and three Adam steps (batches of 128, 128
@@ -219,6 +263,7 @@ uv run unc report 2                # entropy and AUROC for the same 25 networks 
 uv run unc report 3                # 1 network against 5, and ensemble sizes 1 to 10 (seconds)
 uv run unc report 4                # trains 5 dropout networks if not cached (about 40 seconds), then compares
 uv run unc report 5                # fits a temperature per network and per ensemble (seconds)
+uv run unc report 6                # the "I don't know" rule for all five methods (under a minute)
 ```
 
 ```python
@@ -237,6 +282,7 @@ P = mlp.predict_proba(p, s["test_unseen"][0])
 | `unc/data.py` | Loads Fashion-MNIST (official files, pinned by SHA-256), holds out trousers and bags, fixed 43,000 / 5,000 split |
 | `unc/mlp.py` | The network in NumPy: forward, inverted dropout, softmax log loss, backpropagation, PyTorch's Adam step |
 | `unc/train.py` | Mini-batch training; weights cached per seed and per settings in `runs/` |
+| `unc/abstain.py` | Saying "I don't know": threshold from seen validation, answered share, mistakes, never-seen caught, the curve |
 | `unc/ensemble.py` | Averages networks' probabilities and splits the entropy into each-unsure and disagree |
 | `unc/mcdropout.py` | Monte Carlo dropout: T passes of one network with dropout kept on |
 | `unc/temperature.py` | Temperature scaling: fit one T on seen validation (Newton on 1/T), scale logits |
