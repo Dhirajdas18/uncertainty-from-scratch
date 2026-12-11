@@ -31,6 +31,8 @@ def fit(logits: np.ndarray, y: np.ndarray) -> float:
         ez = (p * z).sum(1)
         grad = (ez - zy).mean()
         curv = ((p * z * z).sum(1) - ez ** 2).mean()
+        if curv <= 0:  # every row's logits equal: T changes nothing
+            break
         step = grad / curv
         b = max(b - step, b / 10)  # never jump to b <= 0
         if abs(step) < 1e-10:

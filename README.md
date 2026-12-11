@@ -149,7 +149,7 @@ pictures (log loss of 5 averaged passes, seed 0): rate 0.3, 28 epochs.
 | training (epochs) | 8 | 28 | 28 | 5 × 8 = 40 |
 | passes per picture | 1 | 1 | 5 | 5 |
 
-Over 5 dropout networks (mean and range), the same items and the same test as topic 3.
+Over 5 dropout networks (mean and range), the same items and the same test as the 5-network section above.
 
 - **Dropout alone does little for never-seen items** (35.2% vs 35.3% sure); the gain comes from the
   passes: 5 passes bring it to 27.1%, about 60% of the way to the 5-network ensemble.
@@ -284,11 +284,11 @@ P = mlp.predict_proba(p, s["test_unseen"][0])
 | `unc/data.py` | Loads Fashion-MNIST (official files, pinned by SHA-256), holds out trousers and bags, fixed 43,000 / 5,000 split |
 | `unc/mlp.py` | The network in NumPy: forward, inverted dropout, softmax log loss, backpropagation, PyTorch's Adam step |
 | `unc/train.py` | Mini-batch training; weights cached per seed and per settings in `runs/` |
-| `unc/abstain.py` | Saying "I don't know": threshold from seen validation, answered share, mistakes, never-seen caught, the curve |
+| `unc/metrics.py` | Accuracy, share of answers above a confidence level, entropy, AUROC (rank formula), the ROC curve, log loss, reliability bins and calibration error (ECE) |
 | `unc/ensemble.py` | Averages networks' probabilities and splits the entropy into each-unsure and disagree |
 | `unc/mcdropout.py` | Monte Carlo dropout: T passes of one network with dropout kept on |
 | `unc/temperature.py` | Temperature scaling: fit one T on seen validation (Newton on 1/T), scale logits |
-| `unc/metrics.py` | Accuracy, share of answers above a confidence level, entropy, AUROC (rank formula), the ROC curve, log loss, reliability bins and calibration error (ECE) |
+| `unc/abstain.py` | Saying "I don't know": threshold from seen validation, answered share, mistakes, never-seen caught, the curve |
 | `unc/report.py`, `unc/cli.py` | `unc report <topic>` and `unc train`: charts and the numbers behind them in `docs/` |
 | `site/mlp.js` | The forward pass in JavaScript for the live lab, tested against NumPy through Node |
 

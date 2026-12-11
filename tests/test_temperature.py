@@ -53,3 +53,8 @@ def test_ens_logits():
     Ps = np.array([[[0.5, 0.5]], [[0.9, 0.1]]])
     assert np.allclose(temperature.ens_logits(Ps), np.log([[0.7, 0.3]]))
     assert np.allclose(mlp.softmax(temperature.ens_logits(Ps)), [[0.7, 0.3]])
+
+
+def test_fit_constant_logits_returns_one_not_nan():
+    # every logit equal: no T changes the probabilities, so curvature is 0
+    assert temperature.fit(np.zeros((4, 8)), np.array([0, 1, 2, 3])) == 1.0
