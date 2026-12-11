@@ -60,10 +60,12 @@ def test_float16_same_top_class():
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+@pytest.mark.skipif(not data.available(), reason="Fashion-MNIST not cached")
 def test_entropyjs_matches_numpy(tmp_path):
     from unc import metrics
-    p = mlp.init(4)
-    raw = np.random.default_rng(5).integers(0, 256, (5, 784)).astype(np.uint8)
+    p = train.get(0)  # the shipped network: confident answers, entropy near 0
+    X, y = data.load(train=False)
+    raw = X[site_data.lab_items(X, y)["index"]]
     path = tmp_path / "case.json"
     path.write_text(json.dumps({"w": site_data.weights_json(p), "X": raw.tolist()}))
     script = f"""

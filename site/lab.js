@@ -78,7 +78,8 @@ async function main() {
     const h = entropy(probs);
     $("h-bar").style.transform = `scaleX(${h / MAX_H})`;
     $("h-val").textContent = `${h.toFixed(2)} of max ${MAX_H.toFixed(2)}`;
-    $("readout").textContent = message(probs, showTop(probs), items.label[i], items.seen[i]);
+    $("readout").textContent =
+      `${message(probs, showTop(probs), items.label[i], items.seen[i])} Entropy ${h.toFixed(2)} of max ${MAX_H.toFixed(2)}.`;
   }
   pick(items.seen.indexOf(false)); // open on a never-seen item: the point of the page
 }

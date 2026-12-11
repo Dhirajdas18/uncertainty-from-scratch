@@ -14,3 +14,9 @@ def test_js_constants_match_python():
     names = re.search(r"SEEN_NAMES = \[(.*?)\]", lab)[1]
     assert [n.strip(' "') for n in names.split(",")] == list(data.CLASSES_SEEN)
     assert "fc3: [8, 256]" in js and mlp.SIZES["fc3"] == (8, 256)
+
+
+def test_readout_announces_entropy():
+    lab = (SITE / "lab.js").read_text()
+    # the entropy value reaches the aria-live readout when an item is picked
+    assert re.search(r'readout"\)\.textContent =\s*`[^`]*Entropy \$\{h\.toFixed', lab)
