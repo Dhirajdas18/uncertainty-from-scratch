@@ -1,0 +1,82 @@
+import { decodeWeights, forward, softmax } from "./mlp.js";
+
+const CLASSES = ["T-shirt", "Trouser", "Pullover", "Dress", "Coat", "Sandal", "Shirt", "Sneaker", "Bag", "Ankle boot"];
+const SEEN_NAMES = ["T-shirt", "Pullover", "Dress", "Coat", "Sandal", "Shirt", "Sneaker", "Ankle boot"];
+const SURE = 0.9;
+const $ = (id) => document.getElementById(id);
+
+function toPixels(b64) {
+  const bin = atob(b64);
+  return Float32Array.from({ length: 784 }, (_, i) => bin.charCodeAt(i) / 255);
+}
+
+function draw(canvas, px) {
+  const ctx = canvas.getContext("2d");
+  const img = ctx.createImageData(28, 28);
+  for (let k = 0; k < 784; k++) {
+    const v = Math.round(255 - px[k] * 255); // dark clothing on white, as in the charts
+    img.data.set([v, v, v, 255], 4 * k);
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+const pct = (p) => (p >= 0.9995 ? ">99.9%" : `${(100 * p).toFixed(1)}%`); // never a rounded 100%
+
+function showTop(probs) {
+  const order = [...probs.keys()].sort((a, b) => probs[b] - probs[a]).slice(0, 3);
+  $("top").innerHTML = order.map((k) =>
+    `<li><span>${SEEN_NAMES[k]}</span><span class="bar"><span style="transform:scaleX(${probs[k]})"></span></span>` +
+    `<span class="p">${pct(probs[k])}</span></li>`).join("");
+  return order[0];
+}
+
+function message(probs, best, label, seen) {
+  const p = probs[best], name = SEEN_NAMES[best], sure = p >= SURE;
+  if (!seen) {
+    return sure
+      ? `It says ${name}, ${pct(p)} sure, about a ${CLASSES[label].toLowerCase()} it has never seen: confident and wrong.`
+      : `It says ${name}, only ${pct(p)} sure. It has never seen a ${CLASSES[label].toLowerCase()}, so any answer is wrong.`;
+  }
+  const right = name === CLASSES[label];
+  return `It says ${name}, ${pct(p)} sure: ${right ? "right" : `wrong, it is a ${CLASSES[label].toLowerCase()}`}.`;
+}
+
+async function main() {
+  const [w, items] = await Promise.all([
+    fetch("weights/s0.json").then((r) => r.json()),
+    fetch("data/items.json").then((r) => r.json()),
+  ]);
+  const params = decodeWeights(w);
+  const pics = items.b64.map(toPixels);
+  const buttons = pics.map((px, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.setAttribute("aria-pressed", "false");
+    b.setAttribute("aria-label", `test picture ${items.index[i]}, ${CLASSES[items.label[i]]}${items.seen[i] ? "" : ", never seen in training"}`);
+    if (!items.seen[i]) b.classList.add("never");
+    const c = document.createElement("canvas");
+    c.width = c.height = 28;
+    draw(c, px);
+    b.append(c);
+    b.addEventListener("click", () => pick(i));
+    $("photos").append(b);
+    return b;
+  });
+  let current = -1;
+  function pick(i) {
+    if (current >= 0) buttons[current].setAttribute("aria-pressed", "false");
+    current = i;
+    buttons[i].setAttribute("aria-pressed", "true");
+    draw($("big"), pics[i]);
+    $("big").setAttribute("aria-label", `Test picture ${items.index[i]}, enlarged`);
+    $("f-index").textContent = `#${items.index[i]} of the 10,000 test pictures`;
+    $("f-true").textContent = CLASSES[items.label[i]];
+    $("f-seen").innerHTML = items.seen[i] ? "yes" : '<span class="tag never">never seen</span>';
+    const probs = softmax(forward(params, pics[i]));
+    $("sure").hidden = Math.max(...probs) < SURE;
+    $("readout").textContent = message(probs, showTop(probs), items.label[i], items.seen[i]);
+  }
+  pick(items.seen.indexOf(false)); // open on a never-seen item: the point of the page
+}
+
+main().catch((e) => { $("readout").textContent = `Could not load the network: ${e.message}`; });

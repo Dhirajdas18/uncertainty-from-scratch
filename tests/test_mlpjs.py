@@ -1,0 +1,59 @@
+"""mlp.js (the browser lab) must give the same outputs as unc.mlp."""
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from unc import data, mlp, site_data, train
+
+MLP_JS = Path(__file__).parents[1] / "site" / "mlp.js"
+
+
+def as_float16(p):
+    return {k: v.astype(np.float16).astype(np.float32) for k, v in p.items()}
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_mlpjs_matches_numpy(tmp_path):
+    p = mlp.init(0)
+    raw = np.random.default_rng(0).integers(0, 256, (5, 784)).astype(np.uint8)
+    path = tmp_path / "case.json"
+    path.write_text(json.dumps({"w": site_data.weights_json(p), "X": raw.tolist()}))
+    script = f"""
+import {{ readFileSync }} from "node:fs";
+import {{ decodeWeights, forward }} from {json.dumps(MLP_JS.as_uri())};
+const d = JSON.parse(readFileSync({json.dumps(str(path))}, "utf8"));
+const p = decodeWeights(d.w);
+const run = (x) => Array.from(forward(p, Float32Array.from(x, (v) => v / 255)));
+console.log(JSON.stringify(d.X.map(run)));
+"""
+    res = subprocess.run(["node", "--input-type=module", "-"], input=script,
+                         capture_output=True, text=True, check=True)
+    js = np.array(json.loads(res.stdout))
+    assert np.abs(js - mlp.forward(as_float16(p), data.normalise(raw))).max() < 1e-4
+    assert np.abs(js - mlp.forward(p, data.normalise(raw))).max() < 1e-2
+
+
+def test_lab_items_ten_per_class():
+    y = np.repeat(np.arange(10), 12)[::-1].copy()
+    X = np.random.default_rng(1).integers(0, 256, (120, 784)).astype(np.uint8)
+    d = site_data.lab_items(X, y)
+    assert len(d["index"]) == 100 and d["index"] == sorted(d["index"])
+    assert np.bincount(d["label"]).tolist() == [10] * 10
+    assert d["seen"] == [lab not in data.UNSEEN for lab in d["label"]]
+    import base64
+    back = np.frombuffer(base64.b64decode(d["b64"][0]), np.uint8)
+    assert np.array_equal(back, X[d["index"][0]])
+
+
+@pytest.mark.skipif(not data.available(), reason="Fashion-MNIST not cached")
+def test_float16_same_top_class():
+    X, y = data.load(train=False)
+    d = site_data.lab_items(X, y)
+    x = data.normalise(X[d["index"]])
+    p = train.get(0)  # the shipped network
+    assert np.array_equal(mlp.forward(p, x).argmax(1), mlp.forward(as_float16(p), x).argmax(1))
