@@ -1,7 +1,7 @@
 import argparse
 import time
 
-from unc import train
+from unc import report, train
 
 
 def main() -> None:
@@ -10,7 +10,13 @@ def main() -> None:
     t = sub.add_parser("train", help="train one network and print validation per epoch")
     t.add_argument("--seed", type=int, default=0)
     t.add_argument("--epochs", type=int)
+    r = sub.add_parser("report", help="write docs/img and docs/data for a topic")
+    r.add_argument("topic", type=int, choices=[1])
+    r.add_argument("--no-gif", action="store_true")
     args = ap.parse_args()
+    if args.cmd == "report":
+        res = getattr(report, f"topic{args.topic}")(animate=not args.no_gif)
+        print({k: v for k, v in res.items() if k != "worst"})
     if args.cmd == "train":
         start = time.perf_counter()
         _, hist = train.train(args.seed, args.epochs)
