@@ -18,5 +18,6 @@ def test_js_constants_match_python():
 
 def test_readout_announces_entropy():
     lab = (SITE / "lab.js").read_text()
-    # the entropy value reaches the aria-live readout when an item is picked
-    assert re.search(r'readout"\)\.textContent =\s*`[^`]*Entropy \$\{h\.toFixed', lab)
+    # one net's entropy and the ensemble's entropy both reach the aria-live readout
+    assert re.search(r'const one = `[^`]*Entropy \$\{h\.toFixed', lab)
+    assert re.search(r'readout"\)\.textContent = `\$\{one\}[^`]*\$\{total\.toFixed', lab)

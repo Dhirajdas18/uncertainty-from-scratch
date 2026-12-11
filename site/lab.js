@@ -1,4 +1,4 @@
-import { decodeWeights, entropy, forward, softmax } from "./mlp.js";
+import { average, decodeWeights, entropy, forward, softmax } from "./mlp.js";
 
 const CLASSES = ["T-shirt", "Trouser", "Pullover", "Dress", "Coat", "Sandal", "Shirt", "Sneaker", "Bag", "Ankle boot"];
 const SEEN_NAMES = ["T-shirt", "Pullover", "Dress", "Coat", "Sandal", "Shirt", "Sneaker", "Ankle boot"];
@@ -43,11 +43,12 @@ function message(probs, best, label, seen) {
 }
 
 async function main() {
-  const [w, items] = await Promise.all([
-    fetch("weights/s0.json").then((r) => r.json()),
+  const [items, ...ws] = await Promise.all([
     fetch("data/items.json").then((r) => r.json()),
+    ...[0, 1, 2, 3, 4].map((s) => fetch(`weights/s${s}.json`).then((r) => r.json())),
   ]);
-  const params = decodeWeights(w);
+  const nets = ws.map(decodeWeights);
+  const params = nets[0];
   const pics = items.b64.map(toPixels);
   const buttons = pics.map((px, i) => {
     const b = document.createElement("button");
@@ -78,8 +79,22 @@ async function main() {
     const h = entropy(probs);
     $("h-bar").style.transform = `scaleX(${h / MAX_H})`;
     $("h-val").textContent = `${h.toFixed(2)} of max ${MAX_H.toFixed(2)}`;
-    $("readout").textContent =
-      `${message(probs, showTop(probs), items.label[i], items.seen[i])} Entropy ${h.toFixed(2)} of max ${MAX_H.toFixed(2)}.`;
+    const one = `${message(probs, showTop(probs), items.label[i], items.seen[i])} Entropy ${h.toFixed(2)} of max ${MAX_H.toFixed(2)}.`;
+    const all = nets.map((p) => softmax(forward(p, pics[i])));
+    const avg = average(all);
+    const top = avg.indexOf(Math.max(...avg));
+    const votes = all.map((p) => p.indexOf(Math.max(...p)));
+    $("votes").innerHTML = all.map((p, m) =>
+      `<li class="${votes[m] === top ? "agree" : ""}">${SEEN_NAMES[votes[m]]} ${pct(Math.max(...p))}</li>`).join("");
+    const total = entropy(avg);
+    const each = all.reduce((s, p) => s + entropy(p), 0) / all.length;
+    $("e-bar").style.transform = `scaleX(${avg[top]})`;
+    $("e-top").textContent = `${SEEN_NAMES[top]} ${pct(avg[top])}`;
+    $("e-h-bar").style.transform = `scaleX(${total / MAX_H})`;
+    $("e-h").textContent = `${total.toFixed(2)} of max ${MAX_H.toFixed(2)}`;
+    $("split").textContent = `Of that entropy: ${each.toFixed(2)} because each network is unsure, ${Math.max(0, total - each).toFixed(2)} because they disagree.`;
+    const agree = votes.filter((v) => v === top).length;
+    $("readout").textContent = `${one} Five networks: ${agree} of 5 say ${SEEN_NAMES[top]}; together ${pct(avg[top])} sure, entropy ${total.toFixed(2)}.`;
   }
   pick(items.seen.indexOf(false)); // open on a never-seen item: the point of the page
 }

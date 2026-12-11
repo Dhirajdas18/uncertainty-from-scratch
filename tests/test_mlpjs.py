@@ -80,3 +80,34 @@ console.log(JSON.stringify(d.X.map(run)));
                          capture_output=True, text=True, check=True)
     want = metrics.entropy(mlp.predict_proba(as_float16(p), data.normalise(raw)))
     assert np.abs(np.array(json.loads(res.stdout)) - want).max() < 1e-4
+
+
+@pytest.mark.skipif(shutil.which("node") is None or not data.available(),
+                    reason="node or Fashion-MNIST missing")
+def test_ensemblejs_matches_numpy(tmp_path):
+    from unc import ensemble
+    ps = [train.get(s) for s in range(5)]
+    X, y = data.load(train=False)
+    raw = X[site_data.lab_items(X, y)["index"]]
+    path = tmp_path / "case.json"
+    path.write_text(json.dumps({"w": [site_data.weights_json(p) for p in ps], "X": raw.tolist()}))
+    script = f"""
+import {{ readFileSync }} from "node:fs";
+import {{ average, decodeWeights, forward, softmax }} from {json.dumps(MLP_JS.as_uri())};
+const d = JSON.parse(readFileSync({json.dumps(str(path))}, "utf8"));
+const nets = d.w.map(decodeWeights);
+const px = (x) => Float32Array.from(x, (v) => v / 255);
+const run = (x) => average(nets.map((p) => softmax(forward(p, px(x)))));
+console.log(JSON.stringify(d.X.map(run)));
+"""
+    res = subprocess.run(["node", "--input-type=module", "-"], input=script,
+                         capture_output=True, text=True, check=True)
+    want = ensemble.average(np.stack([mlp.predict_proba(as_float16(p), data.normalise(raw))
+                                      for p in ps]))
+    assert np.abs(np.array(json.loads(res.stdout)) - want).max() < 1e-4
+
+
+def test_site_ships_five_nets():
+    from pathlib import Path
+    site = Path(__file__).parents[1] / "site" / "weights"
+    assert sorted(p.name for p in site.glob("s*.json")) == [f"s{i}.json" for i in range(5)]

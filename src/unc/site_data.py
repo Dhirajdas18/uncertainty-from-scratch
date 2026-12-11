@@ -1,4 +1,4 @@
-"""Files the lab loads: one network's weights as base64 float16, and 100 test items."""
+"""Files the lab loads: five networks' weights (seeds 0-4) as base64 float16, and 100 test items."""
 
 import base64
 import json
@@ -27,4 +27,5 @@ def write(out: Path = Path("site")) -> None:
     (out / "data").mkdir(parents=True, exist_ok=True)
     (out / "weights").mkdir(parents=True, exist_ok=True)
     (out / "data" / "items.json").write_text(json.dumps(lab_items(*data.load(train=False))))
-    (out / "weights" / "s0.json").write_text(json.dumps(weights_json(train.get(0))))
+    for seed in range(5):  # the first headline ensemble
+        (out / "weights" / f"s{seed}.json").write_text(json.dumps(weights_json(train.get(seed))))

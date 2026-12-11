@@ -18,7 +18,8 @@
       bag. Below are 100 test pictures, 10 of each of the 10 kinds; the never-seen ones carry an orange dot.
       Pick one: the network, running here in your browser, must name one of its 8 classes and say
       how sure it is. Entropy measures how spread out its answer is: 0 when it puts everything
-      on one class, 2.08 when it spreads evenly over all 8.</p>
+      on one class, 2.08 when it spreads evenly over all 8. Then five networks, trained the same way
+      from different random starts, vote: where they disagree, the honest answer is “I don’t know”.</p>
     <p class="source"><a href="https://github.com/Dhirajdas18/uncertainty-from-scratch">Code and findings on GitHub</a></p>
   </header>
 
@@ -32,10 +33,15 @@
           <dt>Really</dt><dd id="f-true">–</dd>
           <dt>In training?</dt><dd id="f-seen">–</dd>
         </dl>
-        <p class="top-title"><span id="top-title">The network’s top three</span> <span class="tag sure" id="sure" hidden>≥ 90% sure</span></p>
+        <p class="top-title"><span id="top-title">One network’s top three</span> <span class="tag sure" id="sure" hidden>≥ 90% sure</span></p>
         <ol class="top" id="top" aria-labelledby="top-title"></ol>
         <div class="unsure" aria-hidden="true"><span>Entropy</span><span class="bar"><span id="h-bar"></span></span><span class="p" id="h-val">–</span></div>
-        <p class="readout" id="readout" aria-live="polite">Loading the network…</p>
+        <p class="top-title" id="votes-title">Five networks vote (trained the same way, different random start)</p>
+        <ol class="votes" id="votes" aria-labelledby="votes-title"></ol>
+        <div class="unsure" aria-hidden="true"><span>Together</span><span class="bar"><span id="e-bar"></span></span><span class="p" id="e-top">–</span></div>
+        <div class="unsure" aria-hidden="true"><span>Entropy</span><span class="bar"><span id="e-h-bar"></span></span><span class="p" id="e-h">–</span></div>
+        <p class="split" id="split" aria-hidden="true"></p>
+        <p class="readout" id="readout" aria-live="polite">Loading the networks…</p>
       </aside>
     </div>
   </main>

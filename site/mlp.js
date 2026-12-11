@@ -50,3 +50,8 @@ export function softmax(logits) {
 export function entropy(probs) {
   return -probs.reduce((s, p) => (p > 0 ? s + p * Math.log(p) : s), 0);
 }
+
+// Average of several networks' probabilities (a deep ensemble's answer).
+export function average(list) {
+  return list[0].map((_, k) => list.reduce((s, p) => s + p[k], 0) / list.length);
+}
