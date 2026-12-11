@@ -2,6 +2,8 @@ import json
 import re
 from pathlib import Path
 
+import numpy as np
+
 from unc import data, mlp
 
 SITE = Path(__file__).parents[1] / "site"
@@ -40,9 +42,16 @@ def test_lab_dropout_rate_matches_training():
 
 
 def test_lab_temperature_matches_fit():
-    from unc import temperature, train
+    # fit on the net the lab actually ships (float16 s0), so this holds on any machine: CI retrains
+    # s0 and its float32 weights differ slightly from the ones trained here
+    import base64
+
+    from unc import temperature
+    w = json.loads((SITE / "weights" / "s0.json").read_text())
+    p = {k: np.frombuffer(base64.b64decode(v["b64"]), "<f2").astype(np.float32).reshape(v["shape"])
+         for k, v in w.items()}
     Xv, yv = data.splits()["val"]
-    want = temperature.fit(mlp.forward(train.get(0), Xv), yv)
-    assert json.loads((SITE / "data" / "temperature.json").read_text()) == {"s0": want}
+    got = json.loads((SITE / "data" / "temperature.json").read_text())["s0"]
+    assert abs(got - temperature.fit(mlp.forward(p, Xv), yv)) < 0.005
     lab = (SITE / "lab.js").read_text()
     assert "data/temperature.json" in lab and "calibrated" in lab  # used, and said in the readout
