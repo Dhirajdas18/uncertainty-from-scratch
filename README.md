@@ -6,14 +6,15 @@ entropy, a five-network ensemble, Monte Carlo dropout, temperature scaling and a
 refusing to answer. Every piece is checked against PyTorch or scikit-learn.
 
 **Live lab:** [dhirajdas18.github.io/uncertainty-from-scratch](https://dhirajdas18.github.io/uncertainty-from-scratch/):
-pick one of 100 test pictures, including trousers and bags the network never saw, and watch it,
-running in your browser, name one of its 8 classes and say how sure it is.
+pick one of 100 test pictures, including trousers and bags the networks never saw, and watch one
+network, then five voting, name one of their 8 classes and say how sure they are, all in your
+browser.
 
 ## Features
 
 - [x] One network, too sure: an MLP with backpropagation and Adam; same gradients and Adam steps as PyTorch to 1e-10
 - [x] Measuring "unsure": entropy and AUROC by hand; equal to scipy and scikit-learn
-- [ ] Five networks vote
+- [x] Five networks vote: a deep ensemble, its entropy split into "each network unsure" and "networks disagree"
 - [ ] Monte Carlo dropout
 - [ ] Temperature scaling
 - [ ] Saying "I don't know"
@@ -80,12 +81,56 @@ flip, 1.0 is perfect. It needs no threshold, so nothing has to be chosen.
 - Mean entropy is 0.27 on seen test items and 0.61 on never-seen ones. Never-seen items are more
   unsure on average, but the two groups overlap a lot: a single network cannot tell them apart well.
 
+### Five networks vote
+
+Train the same network 5 times from different random starts and average their answers:
+
+$$\bar p = \frac{1}{5}\sum_{m=1}^{5} p_m$$
+
+Where the five agree, $\bar p$ stays sharp. Where they disagree, it spreads out. Its entropy
+$H(\bar p)$ splits into two parts: the average of each network's own entropy ("each network is
+unsure", the picture itself is ambiguous) and what is left over ("the networks disagree", the
+mutual information), which is never negative:
+
+$$H(\bar p) = \underbrace{\frac{1}{5}\sum_{m} H(p_m)}_{\text{each unsure}} + \underbrace{\Big(H(\bar p) - \frac{1}{5}\sum_{m} H(p_m)\Big)}_{\text{disagree}}$$
+
+<a href="docs/img/t3_confidence.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t3_confidence.png"><img src="docs/img/t3_confidence.gif" alt="Histogram of top-answer confidence on 2,000 never-seen items: one network (grey bars) piles up near 1.0 with 24.9% at least 90% sure; five networks (orange line) move mass toward 0.5 to 0.75, 17.0% at least 90% sure"></picture></a>
+
+Same 2,000 never-seen items, same test. Five headline ensembles (seeds 0–4, 5–9, …, 20–24)
+against all 25 single networks:
+
+| | 1 network (25) | 5 networks (5 ensembles) |
+|---|---|---|
+| never-seen items ≥ 90% sure | 35.3% (20.1–52.1) | **22.1%** (17.0–25.4) |
+| AUROC spotting never-seen, entropy | 0.761 (0.677–0.815) | **0.806** (0.797–0.816) |
+| AUROC, "networks disagree" part only | – | **0.845** (0.821–0.879) |
+| AUROC, "each unsure" part only | – | 0.783 (0.763–0.796) |
+| accuracy on the 8 seen classes | 86.5% | 87.8% |
+| log loss on seen classes | 0.385 | 0.337 |
+
+- **Every ensemble beats the average of its own 5 members** on AUROC (5 of 5), and is ≥ 90% sure
+  on fewer never-seen items than its members on average (5 of 5). It beats its *best* member on
+  AUROC in 3 of 5.
+- **Disagreement is the best signal:** never-seen items are where networks that each sound sure
+  name different classes.
+- **It costs nothing on known items:** accuracy and log loss on the seen classes improve too.
+- The post reports 27.3% → 16.7% and AUROC 0.73 → 0.80. Ours: 35.3% → 22.1% and 0.761 → 0.806.
+
+<a href="docs/img/t3_votes.png"><img src="docs/img/t3_votes.png" alt="Three never-seen bags: network 1 is 99% or more sure of pullover or coat; the other networks vote pullover, coat, T-shirt or dress, and the five together are 58 to 74% sure"></a>
+
+<a href="docs/img/t3_size.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t3_size.png"><img src="docs/img/t3_size.gif" alt="Against ensemble size 1 to 10: the share of never-seen items at least 90% sure falls from 35% to about 22% by 5 networks then flattens; AUROC rises from 0.76 to about 0.81 by 5 to 6 networks then flattens"></picture></a>
+
+Most of the gain comes from the first 2 to 3 extra networks; beyond 5 it flattens. (Disjoint groups
+from 25 networks: 25 groups of 1, 12 of 2, … 2 of 10, so the ranges for large ensembles rest on
+few groups.)
+
 ### The NumPy network and PyTorch agree
 
 - The loss, every gradient and three Adam steps (batches of 128, 128 and 120) match PyTorch to
   1e-10 in float64 (tests). A finite-difference check confirms the gradients without PyTorch.
-- The browser version (`site/mlp.js`) is tested against NumPy through Node. The lab ships its
-  weights in float16 (717 KB); on all 100 lab pictures that gives the same top class as float32.
+- The browser version (`site/mlp.js`) is tested against NumPy through Node, one network and the
+  five-network average. The lab ships 5 networks in float16 (717 KB each); on all 100 lab pictures
+  that gives the same top class as float32, except one near-tie (40.98% against 40.98%).
 
 ## Quick start
 
@@ -95,6 +140,7 @@ UNC_DOWNLOAD=1 uv run pytest -q    # first run fetches Fashion-MNIST (pinned by 
 uv run unc train --seed 0          # one network, validation score per epoch (about 2 seconds)
 uv run unc report 1                # trains 25 networks if not cached (about 40 seconds), rebuilds docs/
 uv run unc report 2                # entropy and AUROC for the same 25 networks (seconds)
+uv run unc report 3                # 1 network against 5, and ensemble sizes 1 to 10 (seconds)
 ```
 
 ```python
@@ -113,6 +159,7 @@ P = mlp.predict_proba(p, s["test_unseen"][0])
 | `unc/data.py` | Loads Fashion-MNIST (official files, pinned by SHA-256), holds out trousers and bags, fixed 43,000 / 5,000 split |
 | `unc/mlp.py` | The network in NumPy: forward, softmax log loss, backpropagation, PyTorch's Adam step |
 | `unc/train.py` | Mini-batch training; weights cached per seed and per settings in `runs/` |
+| `unc/ensemble.py` | Averages networks' probabilities and splits the entropy into each-unsure and disagree |
 | `unc/metrics.py` | Accuracy, share of answers above a confidence level, entropy, AUROC (rank formula) and the ROC curve |
 | `unc/report.py`, `unc/cli.py` | `unc report <topic>` and `unc train`: charts and the numbers behind them in `docs/` |
 | `site/mlp.js` | The forward pass in JavaScript for the live lab, tested against NumPy through Node |

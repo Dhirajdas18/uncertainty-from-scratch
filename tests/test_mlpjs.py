@@ -55,8 +55,14 @@ def test_float16_same_top_class():
     X, y = data.load(train=False)
     d = site_data.lab_items(X, y)
     x = data.normalise(X[d["index"]])
-    p = train.get(0)  # the shipped network
-    assert np.array_equal(mlp.forward(p, x).argmax(1), mlp.forward(as_float16(p), x).argmax(1))
+    for seed in range(5):  # the shipped networks
+        p = train.get(seed)
+        a, b = mlp.predict_proba(p, x), mlp.predict_proba(as_float16(p), x)
+        flips = np.flatnonzero(a.argmax(1) != b.argmax(1))
+        top2 = np.sort(a[flips], 1)[:, -2:]
+        # float16 may only flip a near-tie (net 1, item 42: 40.983% vs 40.982%)
+        assert (top2[:, 1] - top2[:, 0] < 1e-3).all(), seed
+        assert len(flips) <= 1, seed
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
