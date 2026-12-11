@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from unc import data, mlp, train
+from unc import data, mlp, temperature, train
 
 
 def weights_json(p: dict) -> dict:
@@ -31,3 +31,6 @@ def write(out: Path = Path("site")) -> None:
         (out / "weights" / f"s{seed}.json").write_text(json.dumps(weights_json(train.get(seed))))
     d0 = train.get(0, dropout=train.DROPOUT["rate"])  # Monte Carlo dropout (topic 4)
     (out / "weights" / "d0.json").write_text(json.dumps(weights_json(d0)))
+    Xv, yv = data.splits()["val"]  # temperature for net s0, fitted on seen validation (topic 5)
+    T = temperature.fit(mlp.forward(train.get(0), Xv), yv)
+    (out / "data" / "temperature.json").write_text(json.dumps({"s0": T}))

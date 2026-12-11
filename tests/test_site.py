@@ -1,3 +1,4 @@
+import json
 import re
 from pathlib import Path
 
@@ -36,3 +37,12 @@ def test_lab_dropout_rate_matches_training():
     lab = (SITE / "lab.js").read_text()
     assert float(re.search(r"DROPOUT_RATE = ([\d.]+)", lab)[1]) == train.DROPOUT["rate"]
     assert (SITE / "weights" / "d0.json").exists()
+
+
+def test_lab_temperature_matches_fit():
+    from unc import temperature, train
+    Xv, yv = data.splits()["val"]
+    want = temperature.fit(mlp.forward(train.get(0), Xv), yv)
+    assert json.loads((SITE / "data" / "temperature.json").read_text()) == {"s0": want}
+    lab = (SITE / "lab.js").read_text()
+    assert "data/temperature.json" in lab and "calibrated" in lab  # used, and said in the readout

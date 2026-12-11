@@ -45,8 +45,9 @@ function message(probs, best, label, seen) {
 }
 
 async function main() {
-  const [items, wd, ...ws] = await Promise.all([
+  const [items, temp, wd, ...ws] = await Promise.all([
     fetch("data/items.json").then((r) => r.json()),
+    fetch("data/temperature.json").then((r) => r.json()),
     fetch("weights/d0.json").then((r) => r.json()),
     ...[0, 1, 2, 3, 4].map((s) => fetch(`weights/s${s}.json`).then((r) => r.json())),
   ]);
@@ -79,12 +80,15 @@ async function main() {
     $("f-index").textContent = `#${items.index[i]} of the 10,000 test pictures`;
     $("f-true").textContent = CLASSES[items.label[i]];
     $("f-seen").innerHTML = items.seen[i] ? "yes" : '<span class="tag never">never seen</span>';
-    const probs = softmax(forward(params, pics[i]));
+    const calibrated = $("calib").checked;
+    const T = calibrated ? temp.s0 : 1; // temperature: softer scores, same top class
+    const probs = softmax(forward(params, pics[i]).map((z) => z / T));
     $("sure").hidden = Math.max(...probs) < SURE;
     const h = entropy(probs);
     $("h-bar").style.transform = `scaleX(${h / MAX_H})`;
     $("h-val").textContent = `${h.toFixed(2)} of max ${MAX_H.toFixed(2)}`;
-    const one = `${message(probs, showTop(probs), items.label[i], items.seen[i])} Entropy ${h.toFixed(2)} of max ${MAX_H.toFixed(2)}.`;
+    const cal = calibrated ? " (calibrated, T = " + T.toFixed(2) + ")" : "";
+    const one = `${message(probs, showTop(probs), items.label[i], items.seen[i])}${cal} Entropy ${h.toFixed(2)} of max ${MAX_H.toFixed(2)}.`;
     const mc = mode() === "mc";
     // dropout passes: masks seeded by picture and pass, so the same picture gives the same passes
     const all = mc
@@ -111,6 +115,8 @@ async function main() {
     $("readout").textContent = `${one} ${mc ? "Five dropout passes" : "Five networks"}: ${agree} of 5 say ${SEEN_NAMES[top]}; together ${pct(avg[top])} sure, entropy ${total.toFixed(2)}. ${split}`;
   }
   for (const r of document.querySelectorAll('input[name="mode"]')) r.addEventListener("change", () => pick(current));
+  $("t-val").textContent = temp.s0.toFixed(2);
+  $("calib").addEventListener("change", () => pick(current));
   pick(items.seen.indexOf(false)); // open on a never-seen item: the point of the page
 }
 
