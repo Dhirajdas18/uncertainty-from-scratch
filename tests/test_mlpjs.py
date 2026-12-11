@@ -118,8 +118,12 @@ def test_site_ships_five_nets():
     from pathlib import Path
     site = Path(__file__).parents[1] / "site" / "weights"
     assert sorted(p.name for p in site.glob("s*.json")) == [f"s{i}.json" for i in range(5)]
+    rate = train.DROPOUT["rate"]
+    if not (train.RUNS / f"s0-{train.cache_key(rate)}.npz").exists():
+        # 28 float32 epochs do not retrain bit-for-bit on another CPU (CI): check where trained
+        pytest.skip("dropout net 0 not cached here")
     assert json.loads((site / "d0.json").read_text()) == site_data.weights_json(
-        train.get(0, dropout=train.DROPOUT["rate"]))
+        train.get(0, dropout=rate))
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
