@@ -75,3 +75,31 @@ def test_log_loss():
     y = np.random.default_rng(5).integers(0, 8, 30)
     assert abs(metrics.log_loss(P, y) - log_loss(y, P, labels=range(8))) < 1e-12
     assert np.isfinite(metrics.log_loss(np.eye(8)[[1]], np.array([0])))
+
+
+def rows(confs):
+    # 8-class rows whose top probability (class 0) is the given confidence
+    return np.array([[c] + [(1 - c) / 7] * 7 for c in confs])
+
+
+def test_ece_hand():
+    # bin [0.867, 0.933): conf 0.90, 0.92, acc 1/2; bin [0.267, 0.333): conf 0.30, 0.32, acc 1
+    P, y = rows([0.90, 0.92, 0.30, 0.32]), np.array([0, 1, 0, 0])
+    assert abs(metrics.ece(P, y) - (2 / 4 * 0.41 + 2 / 4 * 0.69)) < 1e-12
+
+
+def test_ece_edges():
+    r = metrics.reliability(rows([1.0, 0.5]), np.array([0, 3]))
+    assert r["count"][-1] == 1 and r["acc"][-1] == 1 and r["conf"][-1] == 1
+    assert r["count"].sum() == 2 and np.isnan(r["conf"][0])  # empty bins: NaN, not 0
+    assert abs(metrics.ece(rows([1.0, 0.5]), np.array([0, 3])) - 0.25) < 1e-12
+
+
+def test_ece_matches_reliability():
+    rng = np.random.default_rng(0)
+    P = rng.dirichlet(np.ones(8) * 0.3, 500)
+    y = rng.integers(0, 8, 500)
+    r = metrics.reliability(P, y)
+    ok = r["count"] > 0
+    want = (r["count"][ok] / 500 * np.abs(r["acc"][ok] - r["conf"][ok])).sum()
+    assert abs(metrics.ece(P, y) - want) < 1e-12 and len(r["lo"]) == 15

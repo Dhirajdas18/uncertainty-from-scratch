@@ -55,3 +55,22 @@ def roc_curve(score_pos: np.ndarray, score_neg: np.ndarray) -> tuple[np.ndarray,
 def log_loss(P: np.ndarray, y: np.ndarray) -> float:
     """Mean -ln p(true class); p clipped at 1e-12 so a confident miss costs ~27.6, not infinity."""
     return float(-np.log(np.clip(P[np.arange(len(y)), y], 1e-12, None)).mean())
+
+
+def reliability(P: np.ndarray, y: np.ndarray, bins: int = 15) -> dict:
+    """Per equal-width bin of top probability: mean confidence, accuracy and count.
+    A top probability of exactly 1.0 goes in the last bin; empty bins give NaN."""
+    conf, right = P.max(1), (P.argmax(1) == y)
+    b = np.minimum((conf * bins).astype(int), bins - 1)
+    count = np.bincount(b, minlength=bins)
+    with np.errstate(invalid="ignore"):
+        mean_conf = np.bincount(b, conf, bins) / count
+        acc = np.bincount(b, right, bins) / count
+    return {"lo": np.arange(bins) / bins, "conf": mean_conf, "acc": acc, "count": count}
+
+
+def ece(P: np.ndarray, y: np.ndarray, bins: int = 15) -> float:
+    """Expected calibration error: share-weighted gap between accuracy and confidence per bin."""
+    r = reliability(P, y, bins)
+    ok = r["count"] > 0
+    return float((r["count"][ok] / len(y) * np.abs(r["acc"][ok] - r["conf"][ok])).sum())
