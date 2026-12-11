@@ -15,7 +15,7 @@ browser.
 - [x] One network, too sure: an MLP with backpropagation and Adam; same gradients and Adam steps as PyTorch to 1e-10
 - [x] Measuring "unsure": entropy and AUROC by hand; equal to scipy and scikit-learn
 - [x] Five networks vote: a deep ensemble, its entropy split into "each network unsure" and "networks disagree"
-- [ ] Monte Carlo dropout
+- [x] Monte Carlo dropout: one network, dropout kept on at test time, 5 passes averaged; equal to PyTorch with the same mask
 - [ ] Temperature scaling
 - [ ] Saying "I don't know"
 
@@ -125,10 +125,43 @@ Most of the gain comes from the first 2 to 3 extra networks; beyond 5 it flatten
 from 25 networks: 25 groups of 1, 12 of 2, … 2 of 10, so the ranges for large ensembles rest on
 few groups.)
 
+### Monte Carlo dropout: one network, five passes
+
+Training 5 networks costs 5 trainings. **Dropout** switches off a random share of the hidden units
+on every training step (here 30%), and scales the rest up so the average stays the same:
+
+$$h \leftarrow h \cdot \frac{m}{1-r}, \qquad m \sim \text{Bernoulli}(1-r)$$
+
+**Monte Carlo dropout** keeps it switched on at test time: each pass drops a different random 30%,
+so one trained network gives several slightly different answers, averaged like an ensemble.
+The rate (0.1, 0.2, 0.3 or 0.5) and the number of epochs were chosen on the 5,000 held-back seen
+pictures (log loss of 5 averaged passes, seed 0): rate 0.3, 28 epochs.
+
+<a href="docs/img/t4_methods.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t4_methods.png"><img src="docs/img/t4_methods.gif" alt="Four methods, mean and range: never-seen items at least 90% sure is 35.3% for 1 network, 35.2% for a dropout network with dropout off, 27.1% for 5 dropout passes and 22.1% for 5 networks; AUROC is 0.761, 0.775, 0.790 and 0.806"></picture></a>
+
+| | 1 network | dropout network, dropout off | **1 dropout network, 5 passes** | 5 networks |
+|---|---|---|---|---|
+| never-seen ≥ 90% sure | 35.3% | 35.2% | **27.1%** (17.6–30.6) | 22.1% |
+| AUROC, entropy | 0.761 | 0.775 | **0.790** (0.772–0.814) | 0.806 |
+| AUROC, "passes disagree" part | – | – | 0.808 | 0.845 |
+| seen accuracy | 86.5% | 87.7% | 87.4% | 87.8% |
+| training (epochs) | 8 | 28 | 28 | 5 × 8 = 40 |
+| passes per picture | 1 | 1 | 5 | 5 |
+
+Over 5 dropout networks (mean and range), the same items and the same test as topic 3.
+
+- **Dropout alone does little for never-seen items** (35.2% vs 35.3% sure); the gain comes from the
+  passes: 5 passes bring it to 27.1%, about 60% of the way to the 5-network ensemble.
+- **More passes help, up to a point:** at 50 passes the AUROC reaches the ensemble's (0.805 vs
+  0.806), but the share of never-seen items ≥ 90% sure stays at 25.2%, above the ensemble's 22.1%.
+- **Cheaper to train, not to run:** 28 epochs instead of 40, but every picture still needs 5 passes.
+
+<a href="docs/img/t4_passes.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t4_passes.png"><img src="docs/img/t4_passes.gif" alt="Against the number of dropout passes from 1 to 50: the share of never-seen items at least 90% sure falls from 42% to 25%, staying above the 5-network line at 22%; AUROC rises from 0.74 to 0.805, reaching the 5-network line at 0.806 only at 50 passes"></picture></a>
+
 ### The NumPy network and PyTorch agree
 
-- The loss, every gradient and three Adam steps (batches of 128, 128 and 120) match PyTorch to
-  1e-10 in float64 (tests). A finite-difference check confirms the gradients without PyTorch.
+- The loss, every gradient (also with a dropout mask) and three Adam steps (batches of 128, 128
+  and 120) match PyTorch to 1e-10 in float64 (tests). A finite-difference check confirms the gradients without PyTorch.
 - The browser version (`site/mlp.js`) is tested against NumPy through Node, one network and the
   five-network average. The lab ships 5 networks in float16 (717 KB each); on all 100 lab pictures
   that gives the same top class as float32, except one near-tie (40.98% against 40.98%).
@@ -142,6 +175,7 @@ uv run unc train --seed 0          # one network, validation score per epoch (ab
 uv run unc report 1                # trains 25 networks if not cached (about 40 seconds), rebuilds docs/
 uv run unc report 2                # entropy and AUROC for the same 25 networks (seconds)
 uv run unc report 3                # 1 network against 5, and ensemble sizes 1 to 10 (seconds)
+uv run unc report 4                # trains 5 dropout networks if not cached (about 40 seconds), then compares
 ```
 
 ```python
@@ -158,9 +192,10 @@ P = mlp.predict_proba(p, s["test_unseen"][0])
 | Module | What it does |
 |---|---|
 | `unc/data.py` | Loads Fashion-MNIST (official files, pinned by SHA-256), holds out trousers and bags, fixed 43,000 / 5,000 split |
-| `unc/mlp.py` | The network in NumPy: forward, softmax log loss, backpropagation, PyTorch's Adam step |
+| `unc/mlp.py` | The network in NumPy: forward, inverted dropout, softmax log loss, backpropagation, PyTorch's Adam step |
 | `unc/train.py` | Mini-batch training; weights cached per seed and per settings in `runs/` |
 | `unc/ensemble.py` | Averages networks' probabilities and splits the entropy into each-unsure and disagree |
+| `unc/mcdropout.py` | Monte Carlo dropout: T passes of one network with dropout kept on |
 | `unc/metrics.py` | Accuracy, share of answers above a confidence level, entropy, AUROC (rank formula) and the ROC curve |
 | `unc/report.py`, `unc/cli.py` | `unc report <topic>` and `unc train`: charts and the numbers behind them in `docs/` |
 | `site/mlp.js` | The forward pass in JavaScript for the live lab, tested against NumPy through Node |
