@@ -51,9 +51,10 @@
         <div class="idk-box">
           <label for="tau">Say “I don’t know” when entropy is above <output id="tau-val" for="tau">–</output></label>
           <input type="range" id="tau" min="0" max="2.08" step="0.01">
-          <p class="idk-note">Starts at the rule: the entropy that 95% of held-back seen pictures stay under (5 networks).
-            <button type="button" id="tau-reset">Reset</button></p>
-          <p class="idk-count" id="idk-count" aria-live="polite"></p>
+          <p class="idk-note" id="idk-note">One line for every row above (with Calibrate or dropout passes too). The rule,
+            the entropy that 95% of held-back seen pictures stay under, gives a different line per method:
+            <span id="rules">–</span>. <button type="button" id="tau-reset">Back to the 5-network rule</button></p>
+          <p class="idk-count" id="idk-count"></p>
         </div>
         <p class="readout" id="readout" aria-live="polite">Loading the networks…</p>
       </aside>

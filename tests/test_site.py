@@ -70,3 +70,10 @@ def test_lab_threshold_matches_rule():
     assert abs(got["ensemble"] - abstain.threshold(metrics.entropy(ensemble.average(Ps)))) < 0.005
     lab = (SITE / "lab.js").read_text()
     assert "data/threshold.json" in lab and "I don’t know" in lab
+
+
+def test_lab_threshold_honest_and_quiet():
+    lab, html = (SITE / "lab.js").read_text(), (SITE / "index.html").read_text()
+    assert "rule.s0" in lab  # 1 network's own rule is shown, not only the 5-network one
+    assert re.search(r'id="idk-count"(?![^>]*aria-live)[^>]*>', html)  # counts: not a live region
+    assert '$("tau").addEventListener("change"' in lab  # announce once, when the slider stops

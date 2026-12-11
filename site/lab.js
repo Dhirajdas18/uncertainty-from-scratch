@@ -136,9 +136,16 @@ async function main() {
     };
     $("idk-count").textContent = `On the pictures below: 1 network ${line(h1)}; 5 networks ${line(h5)}.`;
   }
+  $("rules").textContent = `1 network ${rule.s0.toFixed(2)}, 5 networks ${rule.ensemble.toFixed(2)}`;
+  const reset = () => { $("tau").value = rule.ensemble.toFixed(2); counts(); pick(current); };
+  // while dragging, keep the readout quiet; announce once, with the counts, when the slider stops
+  $("tau").addEventListener("input", () => { $("readout").setAttribute("aria-live", "off"); counts(); pick(current); });
+  $("tau").addEventListener("change", () => {
+    $("readout").setAttribute("aria-live", "polite");
+    $("readout").textContent += ` ${$("idk-count").textContent}`;
+  });
   $("tau").value = rule.ensemble.toFixed(2);
-  $("tau").addEventListener("input", () => { counts(); pick(current); });
-  $("tau-reset").addEventListener("click", () => { $("tau").value = rule.ensemble.toFixed(2); counts(); pick(current); });
+  $("tau-reset").addEventListener("click", reset);
   counts();
   pick(items.seen.indexOf(false)); // open on a never-seen item: the point of the page
 }

@@ -7,8 +7,8 @@ refusing to answer. Every piece is checked against PyTorch or scikit-learn.
 
 **Live lab:** [dhirajdas18.github.io/uncertainty-from-scratch](https://dhirajdas18.github.io/uncertainty-from-scratch/):
 pick one of 100 test pictures, including trousers and bags the networks never saw, and watch one
-network, then five voting, name one of their 8 classes and say how sure they are, all in your
-browser.
+network, then five voting, name one of their 8 classes and say how sure they are, and move the
+line above which they say "I don't know", all in your browser.
 
 ## Features
 
@@ -219,9 +219,11 @@ Single networks: 25; MC dropout: 5 dropout networks; ensembles: 5 disjoint group
 
 <a href="docs/img/t6_curve.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t6_curve.png"><img src="docs/img/t6_curve.gif" alt="As the share of seen pictures answered falls from 100% to 50%, mistakes among answers fall from about 13% to 1% and never-seen pictures caught rise from 0% to over 85%; 5 networks (orange) make fewer mistakes than 1 network over most of the range and catch the most near the 95% rule (seed 0, dropout net 0, group 0–4)"></picture></a>
 
-- **At the 95% rule, 5 networks make the fewest mistakes and catch the most never-seen pictures**
-  (table); along the curve they stay below 1 network on mistakes. MC dropout is in between; temperature changes little (with T the
-  threshold moves too, so the ranking of pictures, not the scale, decides).
+- **At the 95% rule, the two 5-network methods make the fewest mistakes and catch the most
+  never-seen pictures** (table; with and without T they are within 0.3 points); along the curve
+  5 networks stay below 1 network on mistakes. MC dropout is in between. Temperature helps one
+  network catch a little more (23.4% → 26.3%) but not make fewer mistakes; for 5 networks it
+  changes almost nothing (the threshold moves with T, so mostly the ordering of pictures decides).
 - **Even the best method still answers about 69% of the trousers and bags at this rule.** They look
   like confident clothing to networks that never saw them. Answering fewer seen pictures catches
   more (the right chart), at the cost of saying "I don't know" to ordinary ones.

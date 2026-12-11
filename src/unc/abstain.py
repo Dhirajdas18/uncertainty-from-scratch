@@ -1,7 +1,8 @@
 """Saying "I don't know": answer only when the entropy is at or below a threshold.
 
 The threshold comes from seen validation pictures only (the never-seen classes play no part):
-the entropy below which 95% of them fall, so about 5% of ordinary pictures get "I don't know".
+the 95th percentile of their entropy (linear interpolation), so at least 95% of them sit at or
+below it when there are many (5,000 here; with very few items the share can fall under 95%).
 """
 
 import numpy as np
