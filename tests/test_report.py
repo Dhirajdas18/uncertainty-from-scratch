@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from unc import data, report, train
+from unc import data, ensemble, metrics, report, train
 
 pytestmark = pytest.mark.skipif(
     not data.available(), reason="Fashion-MNIST not cached; set UNC_DOWNLOAD=1 to fetch it"
@@ -62,4 +62,25 @@ def test_topic4_writes_outputs(tmp_path, monkeypatch):
     assert [p["T"] for p in r["passes"]] == [1, 2]
     assert r["passes"][-1]["auroc_entropy"] == r["methods"]["mc_dropout"]["auroc_entropy"]
     for name in ("t4_methods.png", "t4_passes.png"):
+        assert (tmp_path / "img" / name).stat().st_size > 1000
+
+
+def test_topic5_writes_outputs(tmp_path, monkeypatch):
+    def tiny(seed, dropout=0.0):
+        return train.train(seed, epochs=1, limit=300)[0]
+
+    monkeypatch.setattr(train, "get", tiny)
+    r = report.topic5(out=tmp_path, seeds=range(4), ens_size=2, animate=False)
+    assert json.loads((tmp_path / "data" / "t5.json").read_text()) == r
+    m = r["methods"]
+    assert set(m) == {"plain", "plain_T", "ensemble", "ensemble_T"}
+    assert m["plain"]["seen_acc"] == m["plain_T"]["seen_acc"]  # T never changes the top class
+    assert m["ensemble"]["seen_acc"] == m["ensemble_T"]["seen_acc"]
+    assert len(r["T"]["plain"]["per_seed"]) == 4 and len(r["T"]["ensemble"]["per_seed"]) == 2
+    assert m["plain_T"]["val_logloss"]["mean"] <= m["plain"]["val_logloss"]["mean"]  # fit's goal
+    ys = data.splits()["test_seen"][1]
+    for j, g in enumerate(ensemble.groups(4, 2)):  # untempered ensemble = topic 3's average
+        P = ensemble.average(ensemble.probs(g, data.splits()["test_seen"][0]))
+        assert abs(m["ensemble"]["seen_acc"]["per_seed"][j] - metrics.accuracy(P, ys)) < 1e-12
+    for name in ("t5_reliability.png", "t5_effect.png"):
         assert (tmp_path / "img" / name).stat().st_size > 1000

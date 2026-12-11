@@ -8,7 +8,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from unc import data, ensemble, mcdropout, metrics, mlp, plots, train
+from unc import data, ensemble, mcdropout, metrics, mlp, plots, temperature, train
 
 
 def _summary(values) -> dict:
@@ -269,28 +269,43 @@ METHOD_LABELS = {"plain": "1 network", "dropout_off": "1 dropout network, dropou
                  "mc_dropout": "1 dropout network, 5 passes", "ensemble": "5 networks"}
 
 
-def _t4_methods(methods: dict, out: Path, animate: bool) -> None:
-    names = list(METHOD_LABELS)
-    fig, axes = plt.subplots(1, 2, figsize=(9.6, 3.4), sharey=True)
-    for ax, key, title, fmt in (
-            (axes[0], "share_sure_unseen", "Never-seen ≥ 90% sure (lower better)",
-             lambda v, _: f"{v:.0%}"),
-            (axes[1], "auroc_entropy", "AUROC, never-seen (higher better)",
-             lambda v, _: f"{v:.2f}")):
+def _dots(methods: dict, labels: dict, highlight, panels, out: Path, name: str,
+          animate: bool) -> None:
+    """Dot (mean) and bar (range) per method; panels: (key, title, formatter, tick step)."""
+    names = list(labels)
+    fig, axes = plt.subplots(1, len(panels), figsize=(4.8 * len(panels), 3.4), sharey=True)
+    for ax, (key, title, fmt, step) in zip(axes, panels, strict=True):
         for i, n in enumerate(names):
             m = methods[n][key]
-            color = plots.SERIES[1] if n in ("mc_dropout", "ensemble") else plots.MUTED
+            color = plots.SERIES[1] if n in highlight else plots.MUTED
             ax.plot([m["min"], m["max"]], [i, i], color=color, lw=2.5, alpha=0.45,
                     solid_capstyle="round")
             ax.plot([m["mean"]], [i], "o", color=color, ms=8)
-        ax.xaxis.set_major_locator(plt.MultipleLocator(0.1 if key == "share_sure_unseen" else 0.02))
+        ax.xaxis.set_major_locator(plt.MultipleLocator(step))
         ax.xaxis.set_major_formatter(plt.FuncFormatter(fmt))
         ax.set_title(title, fontsize=11)
         ax.grid(axis="y", visible=False)
-    axes[0].set_yticks(range(len(names)), [METHOD_LABELS[n] for n in names])
+    axes[0].set_yticks(range(len(names)), [labels[n] for n in names])
     axes[0].invert_yaxis()
     fig.tight_layout(w_pad=2.5)
-    plots.save(fig, out, "t4_methods", animate)
+    plots.save(fig, out, name, animate)
+
+
+def _pct(v, _):
+    return f"{v:.0%}"
+
+
+def _two(v, _):
+    return f"{v:.2f}"
+
+
+SURE_PANEL = ("share_sure_unseen", "Never-seen ≥ 90% sure (lower better)", _pct, 0.1)
+AUROC_PANEL = ("auroc_entropy", "AUROC, never-seen (higher better)", _two, 0.02)
+
+
+def _t4_methods(methods: dict, out: Path, animate: bool) -> None:
+    _dots(methods, METHOD_LABELS, ("mc_dropout", "ensemble"), (SURE_PANEL, AUROC_PANEL), out,
+          "t4_methods", animate)
 
 
 def _t4_passes(passes: list[dict], ens: dict, out: Path, animate: bool) -> None:
@@ -350,4 +365,84 @@ def topic4(out: Path = Path("docs"), seeds=range(5), plain_seeds=range(25), ens_
                   "ensemble": {"train_epochs": ens_size * e_plain, "test_passes": ens_size}}}
     (out / "data").mkdir(parents=True, exist_ok=True)
     (out / "data" / "t4.json").write_text(json.dumps(r, indent=1) + "\n")
+    return r
+
+
+T_LABELS = {"plain": "1 network", "plain_T": "1 network + T", "ensemble": "5 networks",
+            "ensemble_T": "5 networks + T"}
+
+
+def _t5_reliability(rel: dict, out: Path, animate: bool) -> None:
+    fig, axes = plt.subplots(1, 2, figsize=(9, 4.2), sharey=True)
+    for ax, key, title in ((axes[0], "plain", "1 network (seed 0)"),
+                           (axes[1], "ensemble", "5 networks (seeds 0–4)")):
+        ax.plot([0, 1], [0, 1], color=plots.MUTED, lw=1, ls="--", label="perfectly calibrated")
+        for tag, color, label in (("", plots.MUTED, "before"), ("_T", plots.SERIES[0], "after T")):
+            r = rel[key + tag]
+            ok = np.array(r["count"]) >= 20  # bins with too few items are noise
+            ax.plot(np.array(r["conf"])[ok], np.array(r["acc"])[ok], marker="o", ms=4, color=color,
+                    lw=2 if tag else 1.5, label=f"{label} (ECE {r['ece']:.1%})")
+        ax.set_xlim(0.2, 1)
+        ax.set_ylim(0.2, 1)
+        ax.set_xlabel("how sure it says it is")
+        ax.xaxis.set_major_formatter(plt.FuncFormatter(_pct))
+        ax.yaxis.set_major_formatter(plt.FuncFormatter(_pct))
+        ax.set_title(title, fontsize=11)
+        ax.legend(loc="upper left", fontsize=9)
+    axes[0].set_ylabel("how often it is right")
+    fig.tight_layout(w_pad=2)
+    plots.save(fig, out, "t5_reliability", animate)
+
+
+def topic5(out: Path = Path("docs"), seeds=range(25), ens_size: int = 5,
+           animate: bool = True) -> dict:
+    """Temperature fitted on seen validation, per net and per ensemble; scored before and after."""
+    plots.style()
+    s = data.splits()
+    (Xv, yv), (Xs, ys), Xu = s["val"], s["test_seen"], s["test_unseen"][0]
+    seeds = list(seeds)
+    Z = {k: np.stack([mlp.forward(train.get(sd), X) for sd in seeds])
+         for k, X in (("v", Xv), ("s", Xs), ("u", Xu))}
+
+    def score(zv, zs, zu, T):
+        Ps, Pu = temperature.scale(zs, T), temperature.scale(zu, T)
+        return {**_scores(Ps[None], Pu[None], ys), "seen_ece": metrics.ece(Ps, ys),
+                "val_logloss": metrics.log_loss(temperature.scale(zv, T), yv), "T": T}
+
+    rows = {k: [] for k in T_LABELS}
+    rel = {}
+    for i in range(len(seeds)):
+        zv, zs, zu = Z["v"][i], Z["s"][i], Z["u"][i]
+        T = temperature.fit(zv, yv)
+        rows["plain"].append(score(zv, zs, zu, 1.0))
+        rows["plain_T"].append(score(zv, zs, zu, T))
+        if i == 0:
+            rel["plain"], rel["plain_T"] = (metrics.reliability(temperature.scale(zs, t), ys)
+                                            for t in (1.0, T))
+    for j, g in enumerate(ensemble.groups(len(seeds), ens_size)):
+        zv, zs, zu = (temperature.ens_logits(np.stack([mlp.softmax(z) for z in Z[k][list(g)]]))
+                      for k in "vsu")
+        T = temperature.fit(zv, yv)
+        rows["ensemble"].append(score(zv, zs, zu, 1.0))
+        rows["ensemble_T"].append(score(zv, zs, zu, T))
+        if j == 0:
+            rel["ensemble"], rel["ensemble_T"] = (metrics.reliability(temperature.scale(zs, t), ys)
+                                                  for t in (1.0, T))
+    for k, r in rel.items():
+        src = rows[k][0]
+        rel[k] = {"ece": src["seen_ece"], **{f: [None if np.isnan(v) else float(v) for v in r[f]]
+                                             for f in ("conf", "acc")},
+                  "count": r["count"].tolist()}
+    T_sum = {k: _summary([r.pop("T") for r in rows[k + "_T"]]) for k in ("plain", "ensemble")}
+    for k in ("plain", "ensemble"):
+        for r in rows[k]:
+            r.pop("T")
+    methods = {k: _collect(v) for k, v in rows.items()}
+    _t5_reliability(rel, out / "img", animate)
+    _dots(methods, T_LABELS, ("plain_T", "ensemble_T"),
+          (("seen_ece", "Seen calibration error (lower better)", lambda v, _: f"{v:.1%}", 0.01),
+           SURE_PANEL, AUROC_PANEL), out / "img", "t5_effect", animate)
+    r = {"T": T_sum, "methods": methods, "reliability": rel}
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    (out / "data" / "t5.json").write_text(json.dumps(r, indent=1) + "\n")
     return r
