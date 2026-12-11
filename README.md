@@ -12,7 +12,7 @@ running in your browser, name one of its 8 classes and say how sure it is.
 ## Features
 
 - [x] One network, too sure: an MLP with backpropagation and Adam; same gradients and Adam steps as PyTorch to 1e-10
-- [ ] Measuring "unsure"
+- [x] Measuring "unsure": entropy and AUROC by hand; equal to scipy and scikit-learn
 - [ ] Five networks vote
 - [ ] Monte Carlo dropout
 - [ ] Temperature scaling
@@ -56,6 +56,30 @@ never-seen picture was scored. Then 25 networks, one per seed.
 
 <a href="docs/img/t1_examples.png"><img src="docs/img/t1_examples.png" alt="The 10 never-seen items the network is most sure about: bags called sandal, sneaker or pullover, trousers called coat or dress, all at 99.9% or more"></a>
 
+### Measuring "unsure": entropy and AUROC
+
+Top probability looks at one number. **Entropy** looks at the whole answer: how spread out the 8
+probabilities are.
+
+$$H(p) = -\sum_{k=1}^{8} p_k \ln p_k$$
+
+It is 0 when all the probability sits on one class, and $\ln 8 \approx 2.08$ when it is spread
+evenly over all 8.
+
+<a href="docs/img/t2_entropy.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t2_entropy.png"><img src="docs/img/t2_entropy.gif" alt="Histograms of entropy for seed 0: 47% of seen test items sit in the lowest bin near 0, while never-seen items spread from 0 to about 1.6 with a peak near 0.75"></picture></a>
+
+To score how well a measure spots never-seen items we use **AUROC**: the chance that a random
+never-seen item gets a more unsure score than a random seen item (ties count half). 0.5 is a coin
+flip, 1.0 is perfect. It needs no threshold, so nothing has to be chosen.
+
+<a href="docs/img/t2_roc.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t2_roc.png"><img src="docs/img/t2_roc.gif" alt="ROC curves for seed 0: entropy AUROC 0.802 slightly above top probability 0.787, both well above the chance diagonal"></picture></a>
+
+- **Entropy AUROC 0.761** over 25 networks (0.677 to 0.815). Top probability: 0.746
+  (0.664 to 0.799). Entropy is ahead on all 25 networks, but by little.
+- The post this project follows reports 0.73 for one network: the same ballpark.
+- Mean entropy is 0.27 on seen test items and 0.61 on never-seen ones. Never-seen items are more
+  unsure on average, but the two groups overlap a lot: a single network cannot tell them apart well.
+
 ### The NumPy network and PyTorch agree
 
 - The loss, every gradient and three Adam steps (batches of 128, 128 and 120) match PyTorch to
@@ -70,6 +94,7 @@ uv sync
 UNC_DOWNLOAD=1 uv run pytest -q    # first run fetches Fashion-MNIST (pinned by SHA-256)
 uv run unc train --seed 0          # one network, validation score per epoch (about 2 seconds)
 uv run unc report 1                # trains 25 networks if not cached (about 40 seconds), rebuilds docs/
+uv run unc report 2                # entropy and AUROC for the same 25 networks (seconds)
 ```
 
 ```python
@@ -88,7 +113,7 @@ P = mlp.predict_proba(p, s["test_unseen"][0])
 | `unc/data.py` | Loads Fashion-MNIST (official files, pinned by SHA-256), holds out trousers and bags, fixed 43,000 / 5,000 split |
 | `unc/mlp.py` | The network in NumPy: forward, softmax log loss, backpropagation, PyTorch's Adam step |
 | `unc/train.py` | Mini-batch training; weights cached per seed and per settings in `runs/` |
-| `unc/metrics.py` | Accuracy and the share of answers above a confidence level |
+| `unc/metrics.py` | Accuracy, share of answers above a confidence level, entropy, AUROC (rank formula) and the ROC curve |
 | `unc/report.py`, `unc/cli.py` | `unc report <topic>` and `unc train`: charts and the numbers behind them in `docs/` |
 | `site/mlp.js` | The forward pass in JavaScript for the live lab, tested against NumPy through Node |
 
