@@ -16,7 +16,7 @@ browser.
 - [x] Measuring "unsure": entropy and AUROC by hand; equal to scipy and scikit-learn
 - [x] Five networks vote: a deep ensemble, its entropy split into "each network unsure" and "networks disagree"
 - [x] Monte Carlo dropout: one network, dropout kept on at test time, 5 passes averaged; equal to PyTorch with the same mask
-- [ ] Temperature scaling
+- [x] Temperature scaling: one number T fitted on seen validation; calibration error and reliability diagrams by hand; fit equal to PyTorch LBFGS
 - [ ] Saying "I don't know"
 
 ## Findings
@@ -159,6 +159,45 @@ Over 5 dropout networks (mean and range), the same items and the same test as to
 
 <a href="docs/img/t4_passes.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t4_passes.png"><img src="docs/img/t4_passes.gif" alt="Against the number of dropout passes from 1 to 50: the share of never-seen items at least 90% sure falls from 42% to 25%, staying above the 5-network line at 22%; AUROC rises from 0.74 to 0.805, nearly reaching the 5-network line at 0.806 at 50 passes"></picture></a>
 
+### Temperature scaling: honest on seen items, no better at spotting new ones
+
+A network is **calibrated** when "80% sure" is right 80% of the time. **Calibration error (ECE)**
+sorts the seen test pictures into 15 bins by how sure the network is, and averages the gap between
+how sure it says it is and how often it is right (weighted by how many pictures are in each bin).
+
+**Temperature scaling** divides the network's scores (logits $z$) by one number $T$ before softmax:
+
+$$p = \text{softmax}(z / T)$$
+
+$T > 1$ softens every answer and $T < 1$ sharpens it. The top class never changes, so accuracy stays
+the same. $T$ is fitted on the 5,000 held-back seen pictures by minimising log loss (Newton's method on
+$1/T$, where log loss is convex; equal to PyTorch's LBFGS fit in the tests). For an ensemble the
+scores are $\log \bar p$.
+
+<a href="docs/img/t5_reliability.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t5_reliability.png"><img src="docs/img/t5_reliability.gif" alt="Reliability diagram: one network's accuracy sits below its confidence in most bins (ECE 2.7%); after temperature it follows the diagonal (ECE 1.1%). The 5-network ensemble is already on the diagonal (ECE 1.0%) and barely changes (0.9%)"></picture></a>
+
+<a href="docs/img/t5_effect.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t5_effect.png"><img src="docs/img/t5_effect.gif" alt="Four methods, mean and range: seen calibration error 3.2%, 1.2%, 1.0%, 0.9%; never-seen at least 90% sure 35.3%, 25.4%, 22.1%, 21.7%; AUROC 0.761, 0.773, 0.806, 0.806 for 1 network, 1 network + T, 5 networks, 5 networks + T"></picture></a>
+
+| | 1 network | **1 network + T** | 5 networks | 5 networks + T |
+|---|---|---|---|---|
+| fitted T | – | **1.24** (1.11–1.40) | – | 1.01 (0.99–1.03) |
+| seen calibration error (ECE) | 3.2% | **1.2%** | 1.0% | 0.9% |
+| seen log loss | 0.385 | **0.369** | 0.337 | 0.336 |
+| seen accuracy | 86.5% | 86.5% | 87.8% | 87.8% |
+| never-seen ≥ 90% sure | 35.3% | **25.4%** (12.3–42.7) | 22.1% | 21.7% |
+| AUROC, entropy | 0.761 | **0.773** (0.691–0.836) | 0.806 | 0.806 |
+
+Single networks: mean and range over 25; ensembles: over 5 disjoint groups of 5. Same test items as
+topics 1–4.
+
+- **One network is a little overconfident on seen pictures** (T = 1.24 > 1). Temperature cuts its
+  calibration error from 3.2% to 1.2%, about the ensemble's level, and accuracy does not move.
+- **The ensemble needs no temperature** (T = 1.01): averaging 5 networks already calibrated it.
+- **Fewer never-seen items look ≥ 90% sure (35.3% → 25.4%), but only because every answer got softer**,
+  seen ones too. How well the network *ranks* never-seen items as less sure barely changes (AUROC
+  0.761 → 0.773, still below the ensemble's 0.806). Temperature fixes how sure the network says it
+  is about what it knows; it does not teach it to recognise what it has never seen.
+
 ### The NumPy network and PyTorch agree
 
 - The loss, every gradient (also with a dropout mask) and three Adam steps (batches of 128, 128
@@ -177,6 +216,7 @@ uv run unc report 1                # trains 25 networks if not cached (about 40 
 uv run unc report 2                # entropy and AUROC for the same 25 networks (seconds)
 uv run unc report 3                # 1 network against 5, and ensemble sizes 1 to 10 (seconds)
 uv run unc report 4                # trains 5 dropout networks if not cached (about 40 seconds), then compares
+uv run unc report 5                # fits a temperature per network and per ensemble (seconds)
 ```
 
 ```python
@@ -197,7 +237,8 @@ P = mlp.predict_proba(p, s["test_unseen"][0])
 | `unc/train.py` | Mini-batch training; weights cached per seed and per settings in `runs/` |
 | `unc/ensemble.py` | Averages networks' probabilities and splits the entropy into each-unsure and disagree |
 | `unc/mcdropout.py` | Monte Carlo dropout: T passes of one network with dropout kept on |
-| `unc/metrics.py` | Accuracy, share of answers above a confidence level, entropy, AUROC (rank formula) and the ROC curve |
+| `unc/temperature.py` | Temperature scaling: fit one T on seen validation (Newton on 1/T), scale logits |
+| `unc/metrics.py` | Accuracy, share of answers above a confidence level, entropy, AUROC (rank formula), the ROC curve, log loss, reliability bins and calibration error (ECE) |
 | `unc/report.py`, `unc/cli.py` | `unc report <topic>` and `unc train`: charts and the numbers behind them in `docs/` |
 | `site/mlp.js` | The forward pass in JavaScript for the live lab, tested against NumPy through Node |
 
