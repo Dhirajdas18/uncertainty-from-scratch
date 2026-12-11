@@ -1,4 +1,4 @@
-name: "I don't know" lab
+name: Lab page
 on:
   push:
     branches: [main]
