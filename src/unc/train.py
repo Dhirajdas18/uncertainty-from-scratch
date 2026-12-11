@@ -19,7 +19,7 @@ SETTINGS = {"sizes": mlp.SIZES, "lr": 1e-3, "betas": (0.9, 0.999), "eps": 1e-8, 
             "unseen": data.UNSEEN, "split": data.SPLIT, "shuffle_offset": 1000}
 RUNS = Path("runs")
 # dropout nets (topic 4): rate and epochs chosen on seen validation (see notes PROGRESS)
-DROPOUT = {"rate": None, "epochs": None}
+DROPOUT = {"rate": 0.3, "epochs": 28}
 
 
 @functools.cache
