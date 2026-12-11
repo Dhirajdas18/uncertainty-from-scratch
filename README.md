@@ -145,6 +145,7 @@ pictures (log loss of 5 averaged passes, seed 0): rate 0.3, 28 epochs.
 | AUROC, entropy | 0.761 | 0.775 | **0.790** (0.772–0.814) | 0.806 |
 | AUROC, "passes disagree" part | – | – | 0.808 | 0.845 |
 | seen accuracy | 86.5% | 87.7% | 87.4% | 87.8% |
+| seen log loss (lower is better) | 0.385 | 0.365 | 0.360 | 0.337 |
 | training (epochs) | 8 | 28 | 28 | 5 × 8 = 40 |
 | passes per picture | 1 | 1 | 5 | 5 |
 
@@ -152,11 +153,11 @@ Over 5 dropout networks (mean and range), the same items and the same test as to
 
 - **Dropout alone does little for never-seen items** (35.2% vs 35.3% sure); the gain comes from the
   passes: 5 passes bring it to 27.1%, about 60% of the way to the 5-network ensemble.
-- **More passes help, up to a point:** at 50 passes the AUROC reaches the ensemble's (0.805 vs
-  0.806), but the share of never-seen items ≥ 90% sure stays at 25.2%, above the ensemble's 22.1%.
+- **More passes help, up to a point:** at 50 passes the AUROC nearly reaches the ensemble's (0.805
+  vs 0.806), but the share of never-seen items ≥ 90% sure stays at 25.2%, above the ensemble's 22.1%.
 - **Cheaper to train, not to run:** 28 epochs instead of 40, but every picture still needs 5 passes.
 
-<a href="docs/img/t4_passes.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t4_passes.png"><img src="docs/img/t4_passes.gif" alt="Against the number of dropout passes from 1 to 50: the share of never-seen items at least 90% sure falls from 42% to 25%, staying above the 5-network line at 22%; AUROC rises from 0.74 to 0.805, reaching the 5-network line at 0.806 only at 50 passes"></picture></a>
+<a href="docs/img/t4_passes.png"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/img/t4_passes.png"><img src="docs/img/t4_passes.gif" alt="Against the number of dropout passes from 1 to 50: the share of never-seen items at least 90% sure falls from 42% to 25%, staying above the 5-network line at 22%; AUROC rises from 0.74 to 0.805, nearly reaching the 5-network line at 0.806 at 50 passes"></picture></a>
 
 ### The NumPy network and PyTorch agree
 

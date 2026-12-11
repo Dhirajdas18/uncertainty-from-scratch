@@ -43,7 +43,11 @@ export function forward(p, x, masks) {
 
 // Dropout masks for one pass from a small seeded generator, so a picture always gets the same passes.
 export function dropoutMasks(seed, rate) {
+  // scramble the seed (murmur3 finaliser): nearby seeds would otherwise give related draws
   let s = seed >>> 0;
+  s = Math.imul(s ^ (s >>> 16), 0x85ebca6b);
+  s = Math.imul(s ^ (s >>> 13), 0xc2b2ae35);
+  s = (s ^ (s >>> 16)) >>> 0;
   const keep = 1 - rate;
   const draw = () => Float32Array.from({ length: 256 }, () => {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;

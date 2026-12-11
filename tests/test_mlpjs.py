@@ -1,6 +1,7 @@
 """mlp.js (the browser lab) must give the same outputs as unc.mlp."""
 
 import json
+import math
 import shutil
 import subprocess
 from pathlib import Path
@@ -143,3 +144,24 @@ console.log(JSON.stringify(d.X.map(run)));
                          capture_output=True, text=True, check=True)
     want = mlp.forward(as_float16(p), data.normalise(raw), (m1, m2))
     assert np.abs(np.array(json.loads(res.stdout)) - want).max() < 1e-4
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_lab_dropout_passes_independent():
+    # lab seeds pass t of picture i as i*7919 + t*104729 + 1: across the 5 passes, how many
+    # times each unit is dropped must follow Binomial(5, 0.3), as for independent passes
+    script = f"""
+import {{ dropoutMasks }} from {json.dumps(MLP_JS.as_uri())};
+const counts = [0, 0, 0, 0, 0, 0];
+for (let i = 0; i < 300; i++) {{
+  const ms = [0, 1, 2, 3, 4].map((t) => dropoutMasks(i * 7919 + t * 104729 + 1, 0.3));
+  for (let l = 0; l < 2; l++) for (let u = 0; u < 256; u++)
+    counts[ms.reduce((n, m) => n + (m[l][u] === 0), 0)]++;
+}}
+console.log(JSON.stringify(counts));
+"""
+    res = subprocess.run(["node", "--input-type=module", "-"], input=script,
+                         capture_output=True, text=True, check=True)
+    got = np.array(json.loads(res.stdout)) / (300 * 512)
+    want = [math.comb(5, k) * 0.3**k * 0.7**(5 - k) for k in range(6)]
+    assert np.abs(got - want).max() < 0.01, (got.round(3), np.round(want, 3))
