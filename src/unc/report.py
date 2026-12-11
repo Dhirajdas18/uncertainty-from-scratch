@@ -8,7 +8,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 
-from unc import data, ensemble, mcdropout, metrics, mlp, plots, temperature, train
+from unc import abstain, data, ensemble, mcdropout, metrics, mlp, plots, temperature, train
 
 
 def _summary(values) -> dict:
@@ -446,4 +446,80 @@ def topic5(out: Path = Path("docs"), seeds=range(25), ens_size: int = 5,
     r = {"T": T_sum, "methods": methods, "reliability": rel}
     (out / "data").mkdir(parents=True, exist_ok=True)
     (out / "data" / "t5.json").write_text(json.dumps(r, indent=1) + "\n")
+    return r
+
+
+IDK_LABELS = {"plain": "1 network", "plain_T": "1 network + T",
+              "mc_dropout": "1 dropout network, 5 passes", "ensemble": "5 networks",
+              "ensemble_T": "5 networks + T"}
+
+
+def _t6_curve(curves: dict, points: dict, out: Path, animate: bool) -> None:
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4.2), sharex=True)
+    for ax, key, title in ((axes[0], "risk", "Mistakes among answered seen pictures"),
+                           (axes[1], "caught", "Never-seen pictures caught")):
+        # + T lines sit on top of their untempered ones (T barely reorders entropy): left out
+        for name, color in (("plain", plots.SERIES[0]), ("mc_dropout", plots.SERIES[2]),
+                            ("ensemble", plots.SERIES[1])):
+            c = curves[name]
+            ax.plot(c["coverage"], c[key], color=color, lw=1.8, label=IDK_LABELS[name])
+            ax.plot([points[name]["coverage"]], [points[name][key]], "o", color=color, ms=6)
+        ax.set_xlim(0.5, 1)
+        ax.set_xlabel("share of seen pictures answered")
+        ax.xaxis.set_major_formatter(plt.FuncFormatter(_pct))
+        ax.yaxis.set_major_formatter(plt.FuncFormatter(_pct))
+        ax.set_title(title, fontsize=11)
+    axes[0].legend(loc="upper left", fontsize=9)
+    fig.tight_layout(w_pad=2.5)
+    plots.save(fig, out, "t6_curve", animate)
+
+
+def topic6(out: Path = Path("docs"), seeds=range(25), drop_seeds=range(5), ens_size: int = 5,
+           animate: bool = True) -> dict:
+    """Each method says "I don't know" above the entropy that 95% of seen validation falls under."""
+    plots.style()
+    s = data.splits()
+    (Xv, yv), (Xs, ys), Xu = s["val"], s["test_seen"], s["test_unseen"][0]
+    seeds = list(seeds)
+    Z = {k: np.stack([mlp.forward(train.get(sd), X) for sd in seeds])
+         for k, X in (("v", Xv), ("s", Xs), ("u", Xu))}
+    rows = {k: [] for k in IDK_LABELS}
+    curves, points = {}, {}
+
+    def add(name, Pv, Ps, Pu):
+        Hs, Hu = metrics.entropy(Ps), metrics.entropy(Pu)
+        tau = abstain.threshold(metrics.entropy(Pv))  # seen validation only
+        r = {**abstain.scores(Hs, Ps.argmax(1) == ys, Hu, tau), "tau": tau}
+        rows[name].append(r)
+        if name not in curves:  # first net / group per method
+            curves[name] = abstain.curve(Hs, Ps.argmax(1) == ys, Hu)
+            points[name] = r
+
+    for i in range(len(seeds)):
+        zv, zs, zu = Z["v"][i], Z["s"][i], Z["u"][i]
+        add("plain", *(mlp.softmax(z) for z in (zv, zs, zu)))
+        T = temperature.fit(zv, yv)
+        add("plain_T", *(temperature.scale(z, T) for z in (zv, zs, zu)))
+    rate = train.DROPOUT["rate"]
+    for sd in drop_seeds:
+        p = train.get(sd, dropout=rate)
+        add("mc_dropout", *(ensemble.average(mcdropout.passes(p, X, rate, 5, sd + off))
+                            for X, off in ((Xv, 1000), (Xs, 0), (Xu, 500))))
+    for g in ensemble.groups(len(seeds), ens_size):
+        L = [temperature.ens_logits(np.stack([mlp.softmax(z) for z in Z[k][list(g)]]))
+             for k in "vsu"]
+        add("ensemble", *(mlp.softmax(z) for z in L))
+        T = temperature.fit(L[0], yv)
+        add("ensemble_T", *(temperature.scale(z, T) for z in L))
+    methods = {k: _collect(v) for k, v in rows.items()}
+    _dots(methods, IDK_LABELS, ("ensemble", "ensemble_T"),
+          (("coverage", "Seen answered (higher better)", lambda v, _: f"{v:.1%}", 0.005),
+           ("risk", "Mistakes among answered (lower better)", _pct, 0.02),
+           ("caught", "Never-seen caught (higher better)", _pct, 0.1)),
+          out / "img", "t6_methods", animate)
+    _t6_curve(curves, points, out / "img", animate)
+    r = {"rule": "answer when entropy <= the 95th percentile of seen-validation entropy",
+         "methods": methods}
+    (out / "data").mkdir(parents=True, exist_ok=True)
+    (out / "data" / "t6.json").write_text(json.dumps(r, indent=1) + "\n")
     return r

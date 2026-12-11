@@ -85,3 +85,29 @@ def test_topic5_writes_outputs(tmp_path, monkeypatch):
         assert abs(m["ensemble"]["seen_acc"]["per_seed"][j] - metrics.accuracy(P, ys)) < 1e-12
     for name in ("t5_reliability.png", "t5_effect.png"):
         assert (tmp_path / "img" / name).stat().st_size > 1000
+
+
+def test_topic6_writes_outputs(tmp_path, monkeypatch):
+    from unc import abstain, mcdropout, mlp
+
+    def tiny(seed, dropout=0.0):
+        return train.train(seed, epochs=1, limit=300, dropout=dropout)[0]
+
+    seen_seeds, real = [], mcdropout.passes
+
+    def spy(p, X, rate, T, seed):
+        seen_seeds.append(seed)
+        return real(p, X, rate, T, seed)
+
+    monkeypatch.setattr(train, "get", tiny)
+    monkeypatch.setattr(mcdropout, "passes", spy)
+    r = report.topic6(out=tmp_path, seeds=range(4), drop_seeds=range(2), ens_size=2, animate=False)
+    assert json.loads((tmp_path / "data" / "t6.json").read_text()) == r
+    assert set(r["methods"]) == {"plain", "plain_T", "mc_dropout", "ensemble", "ensemble_T"}
+    assert sorted(seen_seeds) == [0, 1, 500, 501, 1000, 1001]  # val masks: own stream
+    # tau comes from seen validation only
+    Xv = data.splits()["val"][0]
+    want = abstain.threshold(metrics.entropy(mlp.predict_proba(tiny(0), Xv)))
+    assert abs(r["methods"]["plain"]["tau"]["per_seed"][0] - want) < 1e-9
+    for name in ("t6_methods.png", "t6_curve.png"):
+        assert (tmp_path / "img" / name).stat().st_size > 1000
