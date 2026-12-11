@@ -115,6 +115,12 @@ button:disabled { opacity: 0.45; cursor: default; }
 .votes { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .votes li { border: 1px solid var(--grid); background: #fff; border-radius: 3px; padding: 0.1rem 0.45rem; font-size: 0.875rem; }
 .votes li.agree { border-color: var(--ink); }
+.idk-box { border-top: 1px solid var(--grid); margin-top: 0.75rem; padding-top: 0.75rem; }
+.idk-box label { display: block; font-size: 0.875rem; }
+.idk-box input[type="range"] { width: 100%; accent-color: var(--ink); margin: 0.35rem 0; }
+.idk-note, .idk-count { color: var(--muted); font-size: 0.8125rem; margin: 0.25rem 0; }
+.idk-count { color: var(--ink); }
+.idk-note button { font: inherit; background: none; border: 0; padding: 0; color: var(--ink); text-decoration: underline; cursor: pointer; }
 .calib { display: block; cursor: pointer; color: var(--muted); font-size: 0.875rem; margin: -0.25rem 0 0.5rem; }
 .calib input { accent-color: var(--ink); margin: 0 0.35rem 0 0; vertical-align: -0.1em; }
 .mode { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; }

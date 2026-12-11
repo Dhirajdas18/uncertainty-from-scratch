@@ -34,7 +34,7 @@
           <dt>Really</dt><dd id="f-true">–</dd>
           <dt>In training?</dt><dd id="f-seen">–</dd>
         </dl>
-        <p class="top-title"><span id="top-title">One network’s top three</span> <span class="tag sure" id="sure" hidden>≥ 90% sure</span></p>
+        <p class="top-title"><span id="top-title">One network’s top three</span> <span class="tag sure" id="sure" hidden>≥ 90% sure</span> <span class="tag never" id="idk1" hidden>I don’t know</span></p>
         <label class="calib"><input type="checkbox" id="calib"> Calibrate: divide its scores by T = <span id="t-val">–</span>, fitted on seen pictures</label>
         <ol class="top" id="top" aria-labelledby="top-title"></ol>
         <div class="unsure" aria-hidden="true"><span>Entropy</span><span class="bar"><span id="h-bar"></span></span><span class="p" id="h-val">–</span></div>
@@ -48,6 +48,13 @@
         <div class="unsure" aria-hidden="true"><span>Together</span><span class="bar"><span id="e-bar"></span></span><span class="p" id="e-top">–</span></div>
         <div class="unsure" aria-hidden="true"><span>Entropy</span><span class="bar"><span id="e-h-bar"></span></span><span class="p" id="e-h">–</span></div>
         <p class="split" id="split" aria-hidden="true"></p>
+        <div class="idk-box">
+          <label for="tau">Say “I don’t know” when entropy is above <output id="tau-val" for="tau">–</output></label>
+          <input type="range" id="tau" min="0" max="2.08" step="0.01">
+          <p class="idk-note">Starts at the rule: the entropy that 95% of held-back seen pictures stay under (5 networks).
+            <button type="button" id="tau-reset">Reset</button></p>
+          <p class="idk-count" id="idk-count" aria-live="polite"></p>
+        </div>
         <p class="readout" id="readout" aria-live="polite">Loading the networks…</p>
       </aside>
     </div>

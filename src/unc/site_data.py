@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-from unc import data, mlp, temperature, train
+from unc import abstain, data, ensemble, metrics, mlp, temperature, train
 
 
 def weights_json(p: dict) -> dict:
@@ -34,3 +34,8 @@ def write(out: Path = Path("site")) -> None:
     Xv, yv = data.splits()["val"]  # temperature for net s0, fitted on seen validation (topic 5)
     T = temperature.fit(mlp.forward(train.get(0), Xv), yv)
     (out / "data" / "temperature.json").write_text(json.dumps({"s0": T}))
+    # "I don't know" thresholds by the topic 6 rule, for s0 and for s0-s4 together
+    Ps = np.stack([mlp.predict_proba(train.get(i), Xv) for i in range(5)])
+    tau = {"s0": abstain.threshold(metrics.entropy(Ps[0])),
+           "ensemble": abstain.threshold(metrics.entropy(ensemble.average(Ps)))}
+    (out / "data" / "threshold.json").write_text(json.dumps(tau))

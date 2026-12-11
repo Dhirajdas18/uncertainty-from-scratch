@@ -45,9 +45,10 @@ function message(probs, best, label, seen) {
 }
 
 async function main() {
-  const [items, temp, wd, ...ws] = await Promise.all([
+  const [items, temp, rule, wd, ...ws] = await Promise.all([
     fetch("data/items.json").then((r) => r.json()),
     fetch("data/temperature.json").then((r) => r.json()),
+    fetch("data/threshold.json").then((r) => r.json()),
     fetch("weights/d0.json").then((r) => r.json()),
     ...[0, 1, 2, 3, 4].map((s) => fetch(`weights/s${s}.json`).then((r) => r.json())),
   ]);
@@ -56,6 +57,10 @@ async function main() {
   const mode = () => document.querySelector('input[name="mode"]:checked').value;
   const params = nets[0];
   const pics = items.b64.map(toPixels);
+  const tau = () => Number($("tau").value);
+  // entropy of every shipped picture for 1 network (s0) and 5 networks, for the counts
+  const h1 = pics.map((x) => entropy(softmax(forward(params, x))));
+  const h5 = pics.map((x) => entropy(average(nets.map((p) => softmax(forward(p, x))))));
   const buttons = pics.map((px, i) => {
     const b = document.createElement("button");
     b.type = "button";
@@ -112,11 +117,29 @@ async function main() {
     const split = `Of that entropy: ${each.toFixed(2)} because each ${mc ? "pass" : "network"} is unsure, ${Math.max(0, total - each).toFixed(2)} because they disagree.`;
     $("split").textContent = split;
     const agree = votes.filter((v) => v === top).length;
-    $("readout").textContent = `${one} ${mc ? "Five dropout passes" : "Five networks"}: ${agree} of 5 say ${SEEN_NAMES[top]}; together ${pct(avg[top])} sure, entropy ${total.toFixed(2)}. ${split}`;
+    const idk1 = h > tau(), idk5 = total > tau();
+    $("idk1").hidden = !idk1;
+    if (idk5) $("e-top").textContent = "I don’t know";
+    const say = (idk) => (idk ? " Above the threshold: I don’t know." : "");
+    $("readout").textContent = `${one}${say(idk1)} ${mc ? "Five dropout passes" : "Five networks"}: ${agree} of 5 say ${SEEN_NAMES[top]}; together ${pct(avg[top])} sure, entropy ${total.toFixed(2)}.${say(idk5)} ${split}`;
   }
   for (const r of document.querySelectorAll('input[name="mode"]')) r.addEventListener("change", () => pick(current));
   $("t-val").textContent = temp.s0.toFixed(2);
   $("calib").addEventListener("change", () => pick(current));
+  function counts() {
+    $("tau-val").textContent = tau().toFixed(2);
+    const seen = items.seen.filter(Boolean).length, never = items.seen.length - seen;
+    const line = (h) => {
+      const answered = h.filter((v, i) => items.seen[i] && v <= tau()).length;
+      const caught = h.filter((v, i) => !items.seen[i] && v > tau()).length;
+      return `answers ${answered} of ${seen} seen, says “I don’t know” to ${caught} of ${never} never-seen`;
+    };
+    $("idk-count").textContent = `On the pictures below: 1 network ${line(h1)}; 5 networks ${line(h5)}.`;
+  }
+  $("tau").value = rule.ensemble.toFixed(2);
+  $("tau").addEventListener("input", () => { counts(); pick(current); });
+  $("tau-reset").addEventListener("click", () => { $("tau").value = rule.ensemble.toFixed(2); counts(); pick(current); });
+  counts();
   pick(items.seen.indexOf(false)); // open on a never-seen item: the point of the page
 }
 

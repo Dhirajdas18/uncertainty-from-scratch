@@ -44,14 +44,29 @@ def test_lab_dropout_rate_matches_training():
 def test_lab_temperature_matches_fit():
     # fit on the net the lab actually ships (float16 s0), so this holds on any machine: CI retrains
     # s0 and its float32 weights differ slightly from the ones trained here
-    import base64
-
     from unc import temperature
-    w = json.loads((SITE / "weights" / "s0.json").read_text())
-    p = {k: np.frombuffer(base64.b64decode(v["b64"]), "<f2").astype(np.float32).reshape(v["shape"])
-         for k, v in w.items()}
+    p = _shipped("s0")
     Xv, yv = data.splits()["val"]
     got = json.loads((SITE / "data" / "temperature.json").read_text())["s0"]
     assert abs(got - temperature.fit(mlp.forward(p, Xv), yv)) < 0.005
     lab = (SITE / "lab.js").read_text()
     assert "data/temperature.json" in lab and "calibrated" in lab  # used, and said in the readout
+
+
+def _shipped(name):
+    import base64
+    w = json.loads((SITE / "weights" / f"{name}.json").read_text())
+    return {k: np.frombuffer(base64.b64decode(v["b64"]), "<f2").astype(np.float32)
+            .reshape(v["shape"]) for k, v in w.items()}
+
+
+def test_lab_threshold_matches_rule():
+    # the rule from topic 6 on the nets the lab ships: s0 alone and s0-s4 together
+    from unc import abstain, ensemble, metrics
+    Xv = data.splits()["val"][0]
+    Ps = np.stack([mlp.predict_proba(_shipped(f"s{i}"), Xv) for i in range(5)])
+    got = json.loads((SITE / "data" / "threshold.json").read_text())
+    assert abs(got["s0"] - abstain.threshold(metrics.entropy(Ps[0]))) < 0.005
+    assert abs(got["ensemble"] - abstain.threshold(metrics.entropy(ensemble.average(Ps)))) < 0.005
+    lab = (SITE / "lab.js").read_text()
+    assert "data/threshold.json" in lab and "I don’t know" in lab
