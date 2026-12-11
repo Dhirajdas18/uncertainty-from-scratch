@@ -19,6 +19,7 @@ CLASSES = ("T-shirt", "Trouser", "Pullover", "Dress", "Coat",
            "Sandal", "Shirt", "Sneaker", "Bag", "Ankle boot")
 UNSEEN = (1, 8)
 SEEN = tuple(c for c in range(10) if c not in UNSEEN)
+SPLIT = {"seed": 0, "val_per_class": 625}
 CLASSES_SEEN = tuple(CLASSES[c] for c in SEEN)
 
 ROOT = Path(os.environ.get("UNC_DATA", Path.home() / ".cache" / "unc" / "fashion"))
@@ -87,8 +88,9 @@ def split_indices() -> tuple[np.ndarray, np.ndarray]:
     """Indices into the 48,000 seen training pictures: (train 43,000, val 5,000), stratified."""
     _, y = load(train=True)
     y = y[np.isin(y, SEEN)]
-    rng = np.random.default_rng(0)
-    val = np.concatenate([rng.permutation(np.flatnonzero(y == c))[:625] for c in SEEN])
+    rng = np.random.default_rng(SPLIT["seed"])
+    n = SPLIT["val_per_class"]
+    val = np.concatenate([rng.permutation(np.flatnonzero(y == c))[:n] for c in SEEN])
     train = np.setdiff1d(np.arange(len(y)), val)
     return train, np.sort(val)
 

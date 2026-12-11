@@ -43,3 +43,9 @@ def test_get_uses_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(train, "train", boom)
     again = train.get(7)
     assert all(np.array_equal(first[k], again[k]) for k in first)
+
+
+def test_cache_key_covers_data_choices():
+    assert train.SETTINGS["unseen"] == data.UNSEEN
+    assert train.SETTINGS["split"] == {"seed": 0, "val_per_class": 625}
+    assert train.SETTINGS["shuffle_offset"] == 1000

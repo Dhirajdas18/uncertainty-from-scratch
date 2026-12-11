@@ -15,7 +15,8 @@ import numpy as np
 from unc import data, mlp
 
 SETTINGS = {"sizes": mlp.SIZES, "lr": 1e-3, "betas": (0.9, 0.999), "eps": 1e-8, "batch": 128,
-            "epochs": 8, "data": data.COMMIT, "mean": data.MEAN, "std": data.STD}
+            "epochs": 8, "data": data.COMMIT, "mean": data.MEAN, "std": data.STD,
+            "unseen": data.UNSEEN, "split": data.SPLIT, "shuffle_offset": 1000}
 RUNS = Path("runs")
 
 
@@ -37,7 +38,7 @@ def train(seed: int, epochs: int | None = None,
         X, y = X[:limit], y[:limit]
     p = mlp.init(seed)
     state = mlp.adam_init(p)
-    rng = np.random.default_rng(seed + 1000)
+    rng = np.random.default_rng(seed + s["shuffle_offset"])
     history = []
     for epoch in range(1, (epochs or s["epochs"]) + 1):
         order = rng.permutation(len(y))
