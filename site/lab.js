@@ -1,9 +1,11 @@
-import { average, decodeWeights, entropy, forward, softmax } from "./mlp.js";
+import { average, decodeWeights, dropoutMasks, entropy, forward, softmax } from "./mlp.js";
 
 const CLASSES = ["T-shirt", "Trouser", "Pullover", "Dress", "Coat", "Sandal", "Shirt", "Sneaker", "Bag", "Ankle boot"];
 const SEEN_NAMES = ["T-shirt", "Pullover", "Dress", "Coat", "Sandal", "Shirt", "Sneaker", "Ankle boot"];
 const SURE = 0.9;
 const MAX_H = Math.log(8);
+const DROPOUT_RATE = 0.3;
+const PASSES = 5;
 const $ = (id) => document.getElementById(id);
 
 function toPixels(b64) {
@@ -43,11 +45,14 @@ function message(probs, best, label, seen) {
 }
 
 async function main() {
-  const [items, ...ws] = await Promise.all([
+  const [items, wd, ...ws] = await Promise.all([
     fetch("data/items.json").then((r) => r.json()),
+    fetch("weights/d0.json").then((r) => r.json()),
     ...[0, 1, 2, 3, 4].map((s) => fetch(`weights/s${s}.json`).then((r) => r.json())),
   ]);
   const nets = ws.map(decodeWeights);
+  const dnet = decodeWeights(wd);
+  const mode = () => document.querySelector('input[name="mode"]:checked').value;
   const params = nets[0];
   const pics = items.b64.map(toPixels);
   const buttons = pics.map((px, i) => {
@@ -80,7 +85,15 @@ async function main() {
     $("h-bar").style.transform = `scaleX(${h / MAX_H})`;
     $("h-val").textContent = `${h.toFixed(2)} of max ${MAX_H.toFixed(2)}`;
     const one = `${message(probs, showTop(probs), items.label[i], items.seen[i])} Entropy ${h.toFixed(2)} of max ${MAX_H.toFixed(2)}.`;
-    const all = nets.map((p) => softmax(forward(p, pics[i])));
+    const mc = mode() === "mc";
+    // dropout passes: masks seeded by picture and pass, so the same picture gives the same passes
+    const all = mc
+      ? Array.from({ length: PASSES }, (_, t) =>
+        softmax(forward(dnet, pics[i], dropoutMasks(items.index[i] * 7919 + t * 104729 + 1, DROPOUT_RATE))))
+      : nets.map((p) => softmax(forward(p, pics[i])));
+    $("votes-title").textContent = mc
+      ? "One dropout network, 5 passes (a different random 30% of units off each time)"
+      : "Five networks vote (trained the same way, different random start)";
     const avg = average(all);
     const top = avg.indexOf(Math.max(...avg));
     const votes = all.map((p) => p.indexOf(Math.max(...p)));
@@ -92,11 +105,12 @@ async function main() {
     $("e-top").textContent = `${SEEN_NAMES[top]} ${pct(avg[top])}`;
     $("e-h-bar").style.transform = `scaleX(${total / MAX_H})`;
     $("e-h").textContent = `${total.toFixed(2)} of max ${MAX_H.toFixed(2)}`;
-    const split = `Of that entropy: ${each.toFixed(2)} because each network is unsure, ${Math.max(0, total - each).toFixed(2)} because they disagree.`;
+    const split = `Of that entropy: ${each.toFixed(2)} because each ${mc ? "pass" : "network"} is unsure, ${Math.max(0, total - each).toFixed(2)} because they disagree.`;
     $("split").textContent = split;
     const agree = votes.filter((v) => v === top).length;
-    $("readout").textContent = `${one} Five networks: ${agree} of 5 say ${SEEN_NAMES[top]}; together ${pct(avg[top])} sure, entropy ${total.toFixed(2)}. ${split}`;
+    $("readout").textContent = `${one} ${mc ? "Five dropout passes" : "Five networks"}: ${agree} of 5 say ${SEEN_NAMES[top]}; together ${pct(avg[top])} sure, entropy ${total.toFixed(2)}. ${split}`;
   }
+  for (const r of document.querySelectorAll('input[name="mode"]')) r.addEventListener("change", () => pick(current));
   pick(items.seen.indexOf(false)); // open on a never-seen item: the point of the page
 }
 

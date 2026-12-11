@@ -29,3 +29,5 @@ def write(out: Path = Path("site")) -> None:
     (out / "data" / "items.json").write_text(json.dumps(lab_items(*data.load(train=False))))
     for seed in range(5):  # the first headline ensemble
         (out / "weights" / f"s{seed}.json").write_text(json.dumps(weights_json(train.get(seed))))
+    d0 = train.get(0, dropout=train.DROPOUT["rate"])  # Monte Carlo dropout (topic 4)
+    (out / "weights" / "d0.json").write_text(json.dumps(weights_json(d0)))

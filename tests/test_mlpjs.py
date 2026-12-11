@@ -117,3 +117,29 @@ def test_site_ships_five_nets():
     from pathlib import Path
     site = Path(__file__).parents[1] / "site" / "weights"
     assert sorted(p.name for p in site.glob("s*.json")) == [f"s{i}.json" for i in range(5)]
+    assert json.loads((site / "d0.json").read_text()) == site_data.weights_json(
+        train.get(0, dropout=train.DROPOUT["rate"]))
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_dropoutjs_matches_numpy(tmp_path):
+    p = mlp.init(6)
+    raw = np.random.default_rng(8).integers(0, 256, (5, 784)).astype(np.uint8)
+    m1, m2 = mlp.dropout_masks(np.random.default_rng(9), 5, 0.3)
+    path = tmp_path / "case.json"
+    path.write_text(json.dumps({"w": site_data.weights_json(p), "X": raw.tolist(),
+                                "m1": m1.tolist(), "m2": m2.tolist()}))
+    script = f"""
+import {{ readFileSync }} from "node:fs";
+import {{ decodeWeights, forward }} from {json.dumps(MLP_JS.as_uri())};
+const d = JSON.parse(readFileSync({json.dumps(str(path))}, "utf8"));
+const p = decodeWeights(d.w);
+const f32 = (a) => Float32Array.from(a);
+const masks = (i) => [f32(d.m1[i]), f32(d.m2[i])];
+const run = (x, i) => Array.from(forward(p, f32(x.map((v) => v / 255)), masks(i)));
+console.log(JSON.stringify(d.X.map(run)));
+"""
+    res = subprocess.run(["node", "--input-type=module", "-"], input=script,
+                         capture_output=True, text=True, check=True)
+    want = mlp.forward(as_float16(p), data.normalise(raw), (m1, m2))
+    assert np.abs(np.array(json.loads(res.stdout)) - want).max() < 1e-4

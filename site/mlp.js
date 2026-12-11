@@ -21,22 +21,35 @@ export function decodeWeights(w) {
   return p;
 }
 
-function dense(x, W, b, relu) {
+function dense(x, W, b, relu, mask) {
   const n = b.length, m = x.length, out = new Float32Array(n);
   for (let o = 0; o < n; o++) {
     let s = b[o];
     for (let i = 0, r = o * m; i < m; i++) s += W[r + i] * x[i];
     out[o] = relu && s < 0 ? 0 : s;
+    if (mask) out[o] *= mask[o];
   }
   return out;
 }
 
-// x: Float32Array(784), pixels in [0, 1]. Returns the 8 logits.
-export function forward(p, x) {
+// x: Float32Array(784), pixels in [0, 1]. masks: optional [m1, m2], each Float32Array(256) of
+// 0 or 1/(1 - rate) (dropout kept on). Returns the 8 logits.
+export function forward(p, x, masks) {
   const z = x.map((v) => (v - MEAN) / STD);
-  const h1 = dense(z, p["fc1.W"], p["fc1.b"], true);
-  const h2 = dense(h1, p["fc2.W"], p["fc2.b"], true);
+  const h1 = dense(z, p["fc1.W"], p["fc1.b"], true, masks?.[0]);
+  const h2 = dense(h1, p["fc2.W"], p["fc2.b"], true, masks?.[1]);
   return dense(h2, p["fc3.W"], p["fc3.b"], false);
+}
+
+// Dropout masks for one pass from a small seeded generator, so a picture always gets the same passes.
+export function dropoutMasks(seed, rate) {
+  let s = seed >>> 0;
+  const keep = 1 - rate;
+  const draw = () => Float32Array.from({ length: 256 }, () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 2 ** 32 < keep ? 1 / keep : 0;
+  });
+  return [draw(), draw()];
 }
 
 export function softmax(logits) {

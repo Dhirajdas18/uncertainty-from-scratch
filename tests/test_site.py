@@ -29,3 +29,10 @@ def test_readout_announces_entropy_split():
     assert re.search(r'readout"\)\.textContent = `[^`]*\$\{split\}', lab)
     css = (SITE / "lab.css").read_text()
     assert ".split { display: none" not in css and ", .split { display: none" not in css
+
+
+def test_lab_dropout_rate_matches_training():
+    from unc import train
+    lab = (SITE / "lab.js").read_text()
+    assert float(re.search(r"DROPOUT_RATE = ([\d.]+)", lab)[1]) == train.DROPOUT["rate"]
+    assert (SITE / "weights" / "d0.json").exists()

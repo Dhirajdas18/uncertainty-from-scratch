@@ -115,6 +115,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 .votes { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem; }
 .votes li { border: 1px solid var(--grid); background: #fff; border-radius: 3px; padding: 0.1rem 0.45rem; font-size: 0.875rem; }
 .votes li.agree { border-color: var(--ink); }
+.mode { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; }
+.mode legend { color: var(--muted); font-size: 0.875rem; float: left; margin-right: 0.5rem; padding: 0; }
+.mode label { display: inline-flex; gap: 0.35rem; align-items: center; cursor: pointer; }
+.mode input { accent-color: var(--ink); margin: 0; }
 .split { margin: 0; color: var(--muted); font-size: 0.875rem; }
 .top li:first-child { font-weight: 600; }
 .top .p { text-align: right; }
